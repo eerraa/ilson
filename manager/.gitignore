@@ -1,0 +1,7 @@
+obj/
+*.local.json
+*.user
+.vs/
+manager-preferences.json
+.manager-preferences.json.*.tmp
+*.damaged

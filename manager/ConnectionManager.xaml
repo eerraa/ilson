@@ -1,0 +1,142 @@
+<Window x:Class="IlsonManager.ConnectionManager"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:l="clr-namespace:IlsonManager"
+ Title="{l:T conn.enroll.title}" Width="786" Height="754" MinWidth="640" MinHeight="520" ShowInTaskbar="False"
+ WindowStartupLocation="CenterOwner" Background="#F5F8FA" Foreground="{StaticResource Ink}"
+ FontFamily="{Binding Font, Source={x:Static l:Loc.Instance}}" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="8,5"/><Setter Property="BorderBrush" Value="#C1D0D9"/></Style>
+  <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Label}"><Setter Property="Margin" Value="0,8,0,5"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="#152C39" Padding="22,15">
+   <DockPanel>
+    <Button x:Name="Reload" DockPanel.Dock="Right" Content="{l:T main.refresh}" Click="ReloadClick" Padding="12,5"/>
+    <TextBlock x:Name="Heading" Text="{l:T conn.enroll.title}" Foreground="White" VerticalAlignment="Center" FontWeight="Bold" FontSize="19" TextWrapping="Wrap"/>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="#E8EFF2" Padding="16,11">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button x:Name="Dismiss" Click="DismissClick" Content="{l:T common.close}" IsCancel="True"/>
+     <Button x:Name="Back" Click="BackClick" Content="{l:T common.back}" Visibility="Collapsed"/>
+     <Button x:Name="Approve" Content="{l:T conn.approve.review}" Click="Preview" Style="{StaticResource Primary}" Visibility="Collapsed" IsDefault="True"/>
+     <Button x:Name="Apply" Click="ApplyClick" Style="{StaticResource Primary}" Visibility="Collapsed"/>
+    </StackPanel>
+    <TextBlock x:Name="Feedback" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Margin="0,0,6,0"/>
+   </DockPanel>
+  </Border>
+  <Grid x:Name="Pages" Margin="18,14">
+   <ScrollViewer x:Name="Setup" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="0,0,5,0">
+     <Border x:Name="ServerCard" Style="{StaticResource Card}" Padding="17,12">
+      <StackPanel>
+       <DockPanel>
+        <TextBlock x:Name="ServerState" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Style="{StaticResource Title}" Text="{l:T conn.server}"/>
+       </DockPanel>
+       <TextBlock x:Name="AddressHint" TextWrapping="Wrap" Margin="0,7,0,0" Style="{StaticResource Label}"/>
+       <DockPanel x:Name="EditAddress" Margin="0,10,0,0">
+        <Button x:Name="SaveAddress" DockPanel.Dock="Right" Content="{l:T conn.address.review}" Click="Preview" Padding="12,5" Margin="10,0,0,0"/>
+        <TextBox x:Name="Address" MaxLength="2048" AutomationProperties.Name="{l:T conn.address.name}"/>
+       </DockPanel>
+       <DockPanel x:Name="EndpointRow" Margin="0,8,0,0">
+        <TextBlock Text="{l:T conn.mcp}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+        <TextBox x:Name="Endpoint" IsReadOnly="True" AutomationProperties.Name="{l:T conn.mcp.name}"/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <Border x:Name="EnrollmentCard" Style="{StaticResource Card}" Padding="17,12" Margin="0,12,0,0">
+      <StackPanel>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="Toggle" Click="Preview" Content="{l:T conn.open}" Padding="12,6" Margin="8,0,0,0" Style="{StaticResource Primary}"/>
+        <TextBlock x:Name="WindowStateLabel" Style="{StaticResource Title}" VerticalAlignment="Center" Text="{l:T conn.new}" TextWrapping="Wrap"/>
+       </DockPanel>
+       <TextBlock x:Name="EnrollHint" Margin="0,7,0,0" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+       <StackPanel x:Name="Requests" Visibility="Collapsed">
+        <Grid Margin="0,10,0,0">
+         <DataGrid x:Name="Pending" Height="108" ColumnHeaderHeight="30" RowHeight="34" SelectionChanged="PickRequest" AutomationProperties.Name="{l:T conn.pending}">
+          <DataGrid.Columns>
+           <DataGridTextColumn Header="{l:T conn.col.client}" Binding="{Binding Client}" Width="1.15*"/>
+           <DataGridTextColumn Header="{l:T conn.col.redirect}" Binding="{Binding Host}" Width="1.5*"/>
+           <DataGridTextColumn Header="{l:T conn.col.created}" Binding="{Binding Created}" Width="100"/>
+           <DataGridTextColumn Header="{l:T conn.col.expires}" Binding="{Binding Expires}" Width="100"/>
+          </DataGrid.Columns>
+         </DataGrid>
+         <TextBlock x:Name="Empty" Style="{StaticResource Label}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,28,0,0" IsHitTestVisible="False"/>
+        </Grid>
+        <Button x:Name="Deny" Content="{l:T conn.deny}" Style="{StaticResource Danger}" Click="Preview" HorizontalAlignment="Right" Padding="10,4" Margin="0,7,0,0" IsEnabled="False"
+                ToolTipService.ShowOnDisabled="True" ToolTip="{l:T conn.deny.pick}"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+     <Border x:Name="Approval" Style="{StaticResource Card}" Visibility="Collapsed" Padding="17,12" Margin="0,12,0,0">
+      <StackPanel>
+       <TextBlock x:Name="ScopeTitle" Style="{StaticResource Title}" Text="{l:T conn.approve.title}" TextWrapping="Wrap"/>
+       <TextBlock x:Name="CurrentScope" TextWrapping="Wrap" Margin="0,8,0,10" Visibility="Collapsed" LineHeight="23"/>
+       <Grid x:Name="SignIn">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{l:T conn.code}"/>
+         <PasswordBox x:Name="Code" MaxLength="9" Padding="8,5" BorderBrush="#C1D0D9" VerticalAlignment="Bottom" AutomationProperties.Name="{l:T conn.code.name}"/>
+        </DockPanel>
+        <DockPanel Grid.Column="2">
+         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{l:T conn.label}"/>
+         <TextBox x:Name="Label" MaxLength="40" VerticalAlignment="Bottom" AutomationProperties.Name="{l:T details.newname}"/>
+        </DockPanel>
+       </Grid>
+       <DockPanel Margin="0,12,0,6">
+        <Button x:Name="RemoveFolder" DockPanel.Dock="Right" Content="{l:T conn.folder.remove}" IsEnabled="False" Click="RemoveClick" Padding="10,4" Margin="8,0,0,0"
+                ToolTipService.ShowOnDisabled="True" ToolTip="{l:T conn.folder.remove.pick}"/>
+        <Button DockPanel.Dock="Right" Content="{l:T conn.folder.browse}" Click="ChooseFolder" Padding="10,4" Margin="8,0,0,0"/>
+        <TextBlock Style="{StaticResource Label}" Text="{l:T conn.folders}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+       </DockPanel>
+       <ListBox x:Name="Folders" AutomationProperties.Name="{l:T conn.folders.name}" MinHeight="34" MaxHeight="140"
+                SelectionChanged="FolderSelected" SelectionMode="Extended" BorderBrush="#C1D0D9" Padding="4,2"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+         <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Padding="0,2"/></DataTemplate>
+        </ListBox.ItemTemplate>
+       </ListBox>
+       <DockPanel Margin="0,6,0,0">
+        <Button x:Name="AddFolder" Content="{l:T conn.folder.add}" Click="AddClick" Padding="12,4" Margin="10,0,0,0" DockPanel.Dock="Right"/>
+        <TextBox x:Name="Folder" AutomationProperties.Name="{l:T conn.folder.name}" ToolTip="{l:T conn.folder.tip}"/>
+       </DockPanel>
+       <WrapPanel Margin="0,12,0,0" VerticalAlignment="Center">
+        <CheckBox x:Name="Write" VerticalContentAlignment="Center" Content="{l:T conn.write}" VerticalAlignment="Center" Margin="0,0,24,6"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+         <TextBlock Text="{l:T conn.commands}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+         <ComboBox x:Name="Commands" SelectedIndex="0" MinWidth="205" Padding="8,5" AutomationProperties.Name="{l:T conn.commands.name}">
+          <ComboBoxItem Content="{l:T conn.commands.none}"/><ComboBoxItem Content="{l:T conn.commands.named}"/><ComboBoxItem Content="{l:T conn.commands.all}"/>
+         </ComboBox>
+        </StackPanel>
+       </WrapPanel>
+       <TextBlock x:Name="ScopeHelp" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,16,0,5" LineHeight="23" Visibility="Collapsed"
+                  Text="{l:T conn.scope.help}"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <Border Style="{StaticResource Card}" x:Name="Review" Visibility="Collapsed">
+    <ScrollViewer x:Name="ReviewScroll" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Style="{StaticResource Title}" x:Name="Summary" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Details" Margin="0,12,0,12" TextWrapping="Wrap" LineHeight="23"/>
+      <Border Background="#FFF3DB" Padding="14" CornerRadius="7">
+       <TextBlock x:Name="Warning" Foreground="#75450A" LineHeight="23" TextWrapping="Wrap"/>
+      </Border>
+      <CheckBox x:Name="ConfirmAll" Margin="0,18,0,0" VerticalContentAlignment="Center">
+       <TextBlock Text="{l:T conn.confirm.all}" TextWrapping="Wrap"/>
+      </CheckBox>
+      <CheckBox x:Name="ConfirmEnd" Visibility="Collapsed" Margin="0,16,0,0" VerticalContentAlignment="Center">
+       <CheckBox.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></CheckBox.ContentTemplate>
+      </CheckBox>
+      <CheckBox x:Name="Confirm" Margin="0,18,0,0" VerticalContentAlignment="Center">
+       <CheckBox.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></CheckBox.ContentTemplate>
+      </CheckBox>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+ </DockPanel>
+</Window>

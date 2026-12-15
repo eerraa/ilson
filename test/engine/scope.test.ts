@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { manageConnection } from '../../src/connection-management.ts'
+import { hash } from '../../src/state.ts'
+import { taskSnapshot } from '../../src/task-monitor.ts'
+import { engine, long, read, until } from './fixture.ts'
+
+const preview = (input: object) => manageConnection('preview',input) as Record<string,any>
+const apply = (input: object, revision = preview(input).revision) =>
+  manageConnection('apply',{ ...input,revision }) as Record<string,any>
+function edit(id:string, folders:string[], write = false, commands = 'none') {
+  const key = hash(id).slice(0,12)
+  const { baseline } = manageConnection('inspect',{ action:'details',key }) as Record<string,any>
+  return { action:'scope', key, baseline, folders, write, commands }
+}
+
+test('scope uses the reviewed folder identities, current policy and exact connection', async t => {
+  const f = await engine(t)
+  const c = await f.connect([])
+  const other = await f.connect([])
+  const extra = join(f.root,'extra')
+  mkdirSync(extra)
+  const input = edit(c.connection,[f.project,extra])
+  assert.equal(preview({ ...input,folders:[f.project] }).status,'unchanged')
+  assert.equal(preview({ ...input,folders:[f.project,f.project + '/.'] }).status,'duplicateFolder')
+  assert.equal(preview({ ...input,folders:[f.project,f.home] }).status,'folder')
+  assert.equal(preview({ ...input,commands:'all' }).status,'write')
+  assert.equal(preview({ ...input,programs:[] }).status,'invalid')
+  assert.equal(manageConnection('apply',input).status,'invalid')
+  const before = await f.list('connections')
+  const plan = preview(input)
+  assert.deepEqual(plan.added,[extra])
+  assert.deepEqual(plan.removed,[])
+  assert.equal(apply({ ...input,write:true },plan.revision).status,'changed')
+  assert.equal(apply(edit(other.connection,input.folders),plan.revision).status,'changed')
+  renameSync(extra,extra+'-old')
+  mkdirSync(extra)
+  assert.equal(apply(input,plan.revision).status,'changed')
+  assert.deepEqual(await f.list('connections'),before)
+  await f.run('relabel',c.connection,c.label,'renamed')
+  assert.equal(preview(input).status,'changed')
+  const next = edit(c.connection,input.folders)
+  const reviewed = preview(next)
+  assert.equal(apply(next,reviewed.revision).applied,true)
+  assert.equal(apply(next,reviewed.revision).status,'changed')
+  renameSync(extra,extra+'-moved')
+  mkdirSync(extra)
+  assert.equal(preview(edit(c.connection,input.folders,true)).status,'replaced')
+  assert.equal(apply(edit(c.connection,[f.project])).applied,true)
+  await f.run('revoke',c.connection)
+  assert.equal(preview(edit(c.connection,[])).status,'changed')
+})
+
+test('expansion never upgrades existing grants, removing a folder retires only its grants including expired ones', async t => {
+  const f = await engine(t)
+  const c = await f.connect([])
+  const reader = await c.add('reader',[])
+  const extra = join(f.root,'extra')
+  mkdirSync(extra)
+  const before = await f.list('grants')
+  const grow = edit(c.connection,[f.project,extra],true,'all')
+  assert.equal(preview(grow).affected.length,0)
+  assert.equal(apply(grow).applied,true)
+  assert.deepEqual(await f.list('grants'),before)
+  await reader.error('pc_exec',long('still-denied'),'denied')
+  await c.add('old',['--hours','0.001'],extra)
+  f.advance(4000)
+  assert.equal((await f.list('grants'))[1].reason,'expired')
+  const shrink = edit(c.connection,[f.project])
+  const plan = preview(shrink)
+  assert.deepEqual(plan.removed,[extra])
+  assert.equal(plan.affected[0].status,'expired')
+  await c.add('other',[],extra)
+  assert.equal(apply(shrink,plan.revision).status,'changed')
+  assert.equal(apply(shrink).applied,true)
+  const after = await f.list('grants')
+  assert.equal(after[0].ended,false)
+  for (const row of after.slice(1)) assert.equal(row.reason,'outside ceiling')
+  await reader.ok('pc_read',read)
+  assert.equal(apply(edit(c.connection,[f.project,extra])).applied,true)
+  await assert.rejects(f.run('grant','renew',c.label,'old'),/outside ceiling/)
+  const clear = edit(c.connection,[])
+  assert.equal(preview(clear).affected.length,1)
+  assert.equal(apply(clear).applied,true)
+  assert.equal((await f.list('connections'))[0].ceiling.folders.length,0)
+  assert.equal((await f.list('connections'))[0].revoked,false)
+  await reader.error('pc_read',read,'denied')
+})
+
+test('narrowing while running revalidates tasks and preserves other workers and registered programs', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  await f.run('program','set',c.connection,'demo','--',process.execPath,'-e','console.log("private-command")')
+  const keep = await c.add('keep',[])
+  const cut = await c.add('cut')
+  await keep.ok('pc_read',read)
+  await cut.ok('pc_read',read)
+  const programs = (await f.list('connections'))[0].ceiling.programs
+  const input = edit(c.connection,[f.project],true,'named')
+  const before = preview(input)
+  assert.equal(before.tasks.length,0)
+  const job = await cut.ok('pc_exec',long('private-op'))
+  await until(() => taskSnapshot().tasks.some(task => task.result === 'running'))
+  assert.equal(apply(input,before.revision).status,'changed')
+  const review = preview(input)
+  assert.equal(review.affected.length,1)
+  assert.equal(review.affected[0].agent,'cut')
+  assert.equal(review.tasks.length,1)
+  assert.equal(review.tasks[0].agent,'cut')
+  assert.equal(review.tasks[0].tool,'pc_exec')
+  for (const value of [job.job,c.connection,'private-command','private-op','setTimeout'])
+    assert.ok(!JSON.stringify(review).includes(value))
+  assert.equal(apply(input,review.revision).applied,true)
+  await until(() => !cut.worker())
+  await keep.ok('pc_read',read)
+  assert.deepEqual((await f.list('connections'))[0].ceiling.programs,programs)
+  await cut.error('pc_read',read,'denied')
+})
+
+test('a masked worker never leaks its name or generates a misleading task count', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  const worker = await c.add('aaaa-2222')
+  await worker.ok('pc_exec',long('private-task'))
+  await until(() => taskSnapshot().tasks.some(task => task.result === 'running'))
+  const plan = preview(edit(c.connection,[f.project]))
+  assert.equal(plan.affected[0].agent,'—')
+  const details = manageConnection('inspect', { action:'details', key:hash(c.connection).slice(0,12) }) as Record<string, any>
+  assert.equal(details.grants[0].root, null)
+  assert.equal(details.grants[0].running, null)
+  assert.equal(plan.available,false)
+  assert.deepEqual(plan.tasks,[])
+  assert.doesNotMatch(JSON.stringify(plan),/aaaa-2222|private-task/)
+})

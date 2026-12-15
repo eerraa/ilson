@@ -1,0 +1,18 @@
+{
+  "common.cancel": { "ko": "취소", "en": "Cancel" },
+  "common.close": { "ko": "닫기", "en": "Close" },
+  "common.back": { "ko": "이전", "en": "Back" },
+  "common.browse": { "ko": "찾아보기…", "en": "Browse…" },
+
+  "details.title": { "ko": "연결 정보", "en": "Connection info" },
+  "details.warning": { "ko": "이 연결의 로그인과 모든 작업자 권한이 종료되며 만료된 권한도 기간을 재설정할 수 없습니다. 서버가 변경을 감지하면 실행 중인 작업을 중단합니다. 이미 발생한 변경은 되돌릴 수 없습니다.", "en": "This connection's sign-in and every agent grant end, and expired grants can no longer be reset. When the server detects the change, it stops running tasks. Changes already made cannot be undone." },
+  "details.confirm": { "ko": "이 연결 전체를 철회하며 되돌릴 수 없음을 확인했습니다.", "en": "I understand this revokes the whole connection and cannot be undone." },
+  "details.revoke": { "ko": "연결 철회", "en": "Revoke connection" },
+  "details.revoke.tip": { "ko": "위 확인란을 선택해야 철회할 수 있습니다.", "en": "Select the check box above to revoke." },
+  "details.done": { "ko": "연결을 철회했습니다.", "en": "The connection was revoked." },
+  "details.done.text": { "ko": "다른 연결과 등록 파일은 유지됩니다. 작업 결과는 활동 화면에서 확인하세요. 다시 사용하려면 새 연결을 승인하고 작업자 권한을 부여하세요.", "en": "Other connections and registered files are kept. See task results on the Activity screen. To use this client again, approve a new connection and grant agent access." },
+  "details.rename": { "ko": "이름 변경…", "en": "Rename…" },
+  "details.name.review": { "ko": "이름 검토", "en": "Review name" },
+  "details.newname": { "ko": "새 연결 이름", "en": "New connection name" },
+  "details.tasks.note": { "ko": "서버가 기록한 명령과 스크립트만 표시합니다. 최근 시작하거나 끝난 작업은 늦게 반영될 수 있습니다.", "en": "Shows only commands and scripts the server recorded. Tasks that just started or ended may appear late." }
+}

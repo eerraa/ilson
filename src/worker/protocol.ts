@@ -1,0 +1,256 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import type { Png } from './images.ts'
+
+const text = z.string().refine(s => s.isWellFormed() && !s.includes('\0'), 'Use well-formed Unicode without NUL')
+const name = text.refine(s => s.length > 0, 'Use a nonempty string')
+const env = z.record(name.refine(s => !s.includes('=')), text)
+const op = name.refine(s => s.length <= 256, 'Use at most 256 UTF-16 units')
+const id = z.union([name, z.int().nonnegative()]).transform(String)
+const positive = z.int().positive()
+export const requestBytes = 1024 * 1024
+export const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+// A stale base must carry the current version. Compact job replies also
+// preserve the cancellation decision, even when no output page fits.
+export const answerBytes = positive.min(Math.max(
+  size({ error: { code: 'changed', message: 'Read again', version: '0'.repeat(64) } }),
+  size({ job: '0'.repeat(36), status: 'failed_to_start', cancellation: 'ended', truncated: true }),
+  size({ calls: [], error: { code: 'script_error', message: 'Failed', line: null } }),
+))
+export const jobOutputs = positive.default(256)
+export const callCeilingSeconds = 115
+export const waitMarginSeconds = 5
+export const maxWaitSeconds = positive.max(callCeilingSeconds - waitMarginSeconds).default(100)
+export const scriptLimits = {
+  scriptReads: positive.max(64).default(8),
+  scriptOutputTokens: positive.default(24576),
+  scriptOutputBytes: positive.default(64 * 1024 * 1024),
+  scriptOutputs: positive.default(16),
+}
+
+export const hello = z.object({
+  jobEvents: z.boolean().optional(),
+  t: z.literal('hello'), mark: name, incarnation: name, connection: name, agent: name,
+  journalExpected: z.boolean(), root: name, rootId: z.object({ dev: id, ino: id }), write: z.boolean(),
+  commands: z.enum(['none', 'named', 'all']),
+  programs: z.array(z.object({ name, path: name, args: z.array(text), env: env.optional() })),
+  stateDir: name, launcher: name, shells: z.object({ powershell: name.nullable(), bash: name.nullable() }),
+  identityEnv: env, stripEnv: z.array(name),
+  limits: z.object({ ...scriptLimits, answerBytes, jobOutputs, maxWaitSeconds, maxRunSeconds: positive, commands: z.int().nonnegative(),
+    outputBytes: z.int().nonnegative(), jobOutputBytes: z.int().nonnegative() }),
+})
+export type Config = z.infer<typeof hello>
+const path = text.describe('Relative path. Use "." for root.')
+const cursor = name.optional().describe('Previous nextCursor for this query.')
+const search = { path: path.default('.').describe('File or folder to search. The default is the assigned folder.'), cursor }
+const glob = 'Case-insensitive file glob relative to path. Use / or backslash.'
+const change = op.describe('Unique change id, 1–256 UTF-16 units. Repeat unchanged with the same arguments after a lost reply.')
+const base = name.describe('File version returned by pc_read for the original bytes.')
+const waitSeconds = z.number().nonnegative()
+const exec = { op: change,
+  cwd: text.default('.').describe('Relative working directory. Named programs require the default root folder.'),
+  timeoutSeconds: z.number().positive().optional().describe('Maximum runtime in seconds, default 600, capped by configuration.'),
+  waitSeconds: waitSeconds.default(30).describe('Wait for completion in seconds. Cap defaults to 100. Zero waits for submission.') }
+
+export const schemas = {
+  pc_code: z.strictObject({ script: name.describe('Body of an async JavaScript function. Use await for tools and return a JSON value.') }),
+  pc_read: z.strictObject({ path, cursor,
+    offset: positive.optional().describe('First line (1-based). Omit cursor.'),
+    version: name.optional().describe('Require this file version.'),
+    limit: positive.default(2000).describe('Up to 2,000 lines or entries.') }),
+  pc_glob: z.strictObject({ ...search, pattern: name.describe(glob),
+    limit: positive.max(1000).default(1000).describe('Maximum files per page, 1–1,000.') }),
+  pc_grep: z.strictObject({ ...search, limit: positive.max(100).default(100).describe('Maximum hits per page, 1–100.'),
+    pattern: text.describe('Text or regular expression to match on each line.'),
+    glob: name.optional().describe(glob), literal: z.boolean().default(true).describe('Set false for a JavaScript regular expression.'),
+    ignoreCase: z.boolean().default(false).describe('Set true to ignore letter case when matching text.'),
+    context: z.int().min(0).max(20).default(0).describe('Number of lines before and after each hit, from 0 to 20.') }),
+  pc_write: z.strictObject({ path, op: change,
+    mode: z.enum(['create', 'replace', 'append']).describe('Create a new file, replace an existing file or append to it.'),
+    base: name.optional().describe('Version from pc_read. Required for replace and append. Omit for create.'),
+    content: text.describe('UTF-8 text without NUL. The whole encoded request must fit in 1 MiB.') }),
+  pc_edit: z.strictObject({ path, op: change, base,
+    exact: z.boolean().default(false).describe('Match and insert verbatim, including BOM and line endings.'),
+    all: z.boolean().default(false).describe('Replace every match of each target. Otherwise each must occur exactly once.'),
+    edits: z.array(z.strictObject({ old: text.refine(s => s.length > 0, 'Empty target, 0 usable matches. Copy nonempty original text').describe('Nonempty original text.'),
+      new: text.describe('Replacement text. Use an empty string to delete the match.') }))
+      .min(1).max(1000).describe('One to 1,000 non-overlapping replacements against the original version.') }),
+  pc_exec: z.union([
+    z.strictObject({ ...exec, script: text.describe('Script text for the chosen shell. Omit program and args.'),
+      shell: z.enum(['powershell', 'bash']).describe('Run the script in PowerShell or Git Bash.') }),
+    z.strictObject({ ...exec, program: name.describe('Approved name or executable to run directly. Omit script and shell.'),
+      args: z.array(text).describe('Arguments after any fixed arguments. Use [] for none.') }),
+  ]),
+  pc_job: z.strictObject({
+    scriptOutput: z.uuid().optional().describe('Full pc_code output handle. Use only with cursor. Available even without commands.'),
+    job: name.optional().describe('Job id from pc_exec. Omit both selectors to list jobs.'),
+    op: op.optional().describe('Original pc_exec operation id to look up instead of job.'),
+    cancel: z.boolean().default(false).describe('Request termination of one job and its descendants. Use one selector. Call pc_job again to check status.'),
+    cursor: z.union([z.int().nonnegative('Use a nonnegative integer'), z.string().regex(/^\d+$/).transform(Number)]).optional()
+      .describe('List offset or output byte offset from nextCursor. Starts at zero. Output offsets past the end return an empty page at the end.'),
+    waitSeconds: waitSeconds.default(0).describe('Seconds to wait for a selected job. Default 0. Cap defaults to 100.') }),
+}
+export type Args<K extends keyof typeof schemas> = z.infer<typeof schemas[K]>
+export const codes = ['withheld', 'denied', 'busy', 'changed', 'in_use', 'not_found', 'exists',
+  'refused_path', 'too_large', 'not_text', 'invalid', 'unknown_outcome', 'deadline', 'unsupported',
+  'script_error', 'memory_limit', 'call_limit', 'worker_lost'] as const
+export type Code = typeof codes[number]
+// Inner calls resolve with { error } on failure. Only the outer script can carry partial output.
+export const toolFailure = z.strictObject({
+  code: z.enum(codes), message: z.string(), version: z.string().optional(), totalLines: positive.optional(),
+  job: z.string().optional(), createdFolders: z.array(z.string()).optional(), omittedFolders: z.int().nonnegative().optional(),
+}).meta({ title: 'ToolFailure' })
+export type Failure = z.infer<typeof toolFailure> & { partial?: Result, line?: number | null }
+export type Receipt = { tool: string, op?: string, code: string, durationMs: number }
+export type Result = Record<string, unknown>
+export type Outcome = { ok: true, result: Result, images?: Png[] } | { ok: false, error: Failure }
+
+export function fail(code: Code, message: string, details = {}): never {
+  throw { code, message, ...details }
+}
+// Keep field names at the front even for a tiny configured answer or a long parser diagnostic.
+export function fitFailure(error: Failure, max: number): Failure {
+  if (size({ error }) <= max) return error
+  if (error.code === 'changed' && error.version) return { code: 'changed', message: 'Read again', version: error.version }
+  const fitted: Failure = { code: error.code, message: '', job: error.job, createdFolders: error.createdFolders }
+  if (error.createdFolders && size({ error: fitted }) > max) {
+    // Keep whole paths. A single long name can exceed even an empty envelope.
+    fitted.createdFolders = []
+    fitted.omittedFolders = error.createdFolders.length
+    fitted.message = error.code === 'deadline' ? 'Retry same op' : 'Partial'
+    let left = max - size({ error: fitted })
+    for (const folder of error.createdFolders) {
+      left -= size(folder) + Number(fitted.createdFolders.length > 0)
+      if (left < 0) break
+      fitted.createdFolders.push(folder)
+      fitted.omittedFolders--
+    }
+    return fitted
+  }
+  if (size({ error: fitted }) > max) delete fitted.job
+  let room = max - size({ error: fitted })
+  for (const char of error.message) {
+    room -= size(char) - 2
+    if (room < 0) break
+    fitted.message += char
+  }
+  return fitted
+}
+
+export function failure(e: unknown): Failure {
+  if (e instanceof z.ZodError) {
+    let issue = e.issues[0]!
+    if (issue.code === 'invalid_union') {
+      if (issue.path[0] === 'cursor') return { code: 'invalid', message: 'cursor must be a nonnegative integer or digit string' }
+      // Prefer the closest pc_exec form so an argv error does not ask for a shell.
+      issue = issue.errors.reduce((a, b) => a.length <= b.length ? a : b)[0]!
+    }
+    const field = issue.path.map(k => typeof k === 'number' ? '[' + k + ']' : '.' + String(k)).join('').slice(1)
+    const message = field === 'edits' && issue.code === 'invalid_type'
+      ? 'edits must be an array of {old, new} string pairs'
+      : (field || 'arguments') + ' — ' + issue.message
+    return { code: 'invalid', message: message.slice(0, 256).toWellFormed() }
+  }
+  if (e && typeof e === 'object' && !(e instanceof Error) && 'code' in e) return e as Failure
+  switch ((e as NodeJS.ErrnoException)?.code) {
+    case 'ENOENT': return { code: 'not_found', message: 'Path does not exist' }
+    case 'EEXIST': return { code: 'exists', message: 'Path already exists' }
+    case 'EACCES': case 'EPERM': case 'EBUSY': return { code: 'in_use', message: 'Access refused' }
+    default: return { code: 'invalid', message: 'Operation failed' }
+  }
+}
+export const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
+
+// Omit credential-shaped strings even when pasted into a logged field.
+export function redact(value: string) {
+  return value.replace(/[\w-]{43,}|[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/gi, '[redacted]')
+}
+
+export function audit(args: Result) {
+  const clean = (s: unknown) => typeof s === 'string' ? redact(s).slice(0, 120) : undefined
+  return { op: clean(args.op), path: clean(args.path), program: clean(args.program), shell: clean(args.shell),
+    ...(typeof args.script === 'string' && { scriptLength: args.script.length, scriptHash: hash(args.script).slice(0, 12) }) }
+}
+
+export let stopping = false
+export function send(message: object) {
+  if (!stopping) process.stdout.write(JSON.stringify(message) + '\n')
+}
+export function shutdown(error: string) {
+  if (!stopping) {
+    stopping = true
+    process.stdin.pause()
+    process.stdout.write(JSON.stringify({ t: 'fatal', error }) + '\n', () => process.exit(1))
+  }
+}
+export function fatal(error: string): never {
+  shutdown(error)
+  throw new Error(error)
+}
+
+let sequence = 0
+export class Call {
+  scope = ''
+  commitStore?: () => void
+  images?: Png[]
+  id: string | number
+  started = Date.now()
+  effect = false
+  inner = new Map<number, Call>()
+  index?: number
+  waitClipped = false
+  createdFolders: string[] = []
+  end: number
+  cancelled = false
+  controller = new AbortController()
+  pending?: { type: string, seq: number, answer: (ok: boolean) => void }
+
+  constructor(id: string | number, deadline: number) {
+    this.id = id
+    this.end = deadline
+  }
+
+  left() { return Math.max(0, this.end - Date.now()) }
+
+  waitMs(seconds: number) {
+    const requested = this.started + seconds * 1000 - Date.now()
+    const available = this.left() - 150
+    this.waitClipped = available < requested
+    return Math.max(0, Math.min(available, requested))
+  }
+
+  check() {
+    if (this.cancelled || !this.left()) fail('deadline', 'Call ended')
+  }
+
+  cancel() {
+    this.cancelled = true
+    for (const leaf of this.inner.values()) leaf.cancel()
+    this.pending?.answer(false)
+    this.controller.abort()
+  }
+
+  async ask(type: 'permit' | 'lock' | 'inner', message: object) {
+    this.check()
+    const ok = await new Promise<boolean | undefined>(resolve => {
+      const timer = setTimeout(() => answer(undefined), Math.min(2000, this.left()))
+      const answer = (value: boolean | undefined) => {
+        clearTimeout(timer)
+        this.pending = undefined
+        resolve(value)
+      }
+      const seq = ++sequence
+      this.pending = { type, seq, answer }
+      send({ t: type, id: this.id, seq, index: this.index, ...message })
+    })
+    this.check()
+    if (ok === undefined) fail('deadline', 'No acknowledgement. Retry with the same op and arguments.')
+    if (!ok && type !== 'lock') fail('denied', 'Permission refused or expired')
+    if (!ok) fail('busy', 'Folder lock unavailable')
+  }
+
+  async permit(action: 'publish' | 'start' | 'cancel') {
+    await this.ask('permit', { for: action })
+    this.check()
+  }
+}

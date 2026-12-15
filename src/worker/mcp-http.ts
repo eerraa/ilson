@@ -1,0 +1,88 @@
+// Only an operator-authored and digest-pinned source chooses the transport.
+// No HTTP connection or credential lookup takes place during catalog search.
+import { readFileSync, lstatSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { z } from 'zod'
+
+export function endpoint(value: string) {
+  const u = new URL(value)
+  if (u.username || u.password || u.href !== value || /[?#]/.test(value) ||
+      !(u.protocol === 'https:' || (u.protocol === 'http:' && ['127.0.0.1','[::1]'].includes(u.hostname))))
+    throw new Error('Expected HTTPS or loopback HTTP without credentials, query or fragment')
+  return u
+}
+
+export const httpSpec = z.union([
+  z.strictObject({ appSandbox: z.literal(true) }),
+  z.strictObject({
+    url: z.string().max(2048).refine(v => { try { endpoint(v); return true } catch { return false } }),
+    auth: z.union([
+      z.strictObject({ oauth: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/) }),
+      z.strictObject({ apiKeyEnv: z.string().regex(/^(?:ILSON_MCP_[A-Z0-9_]{1,80}|EXA_API_KEY(?:_2)?)$/) }),
+    ]).optional(),
+  }).refine(v => !v.auth || !('apiKeyEnv' in v.auth) || v.auth.apiKeyEnv.startsWith('ILSON_MCP_') ||
+    v.url === 'https://mcp.exa.ai/mcp'),
+])
+export type HttpConfig = z.infer<typeof httpSpec>
+
+// The named-program launcher clears inherited variables. Resolve only the
+// explicitly selected Windows configuration at connection time. No value in argv.
+export function windowsOperation(operation: 'protect' | 'unprotect' | 'environment', data: string) {
+  const program = join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+  const code = operation === 'environment' ?
+    "$n=[Console]::In.ReadToEnd(); $v=[Environment]::GetEnvironmentVariable($n,'User'); if(!$v){$v=[Environment]::GetEnvironmentVariable($n,'Machine')}; [Console]::Write($v)" :
+    "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd()); " +
+    "$r=[Security.Cryptography.ProtectedData]::" + (operation === 'protect' ? 'Protect' : 'Unprotect') +
+    "($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Write([Convert]::ToBase64String($r))"
+  try {
+    return execFileSync(program, ['-NoProfile','-NoLogo','-NonInteractive','-Command',"$ErrorActionPreference='Stop';"+code], {
+      input: data, encoding: 'utf8', windowsHide: true, timeout: 8000, stdio: ['pipe','pipe','ignore'],
+      env: { SystemRoot: process.env.SystemRoot, SystemDrive: process.env.SystemDrive,
+        TEMP: process.env.TEMP, TMP: process.env.TMP, PATH: join(process.env.SystemRoot!, 'System32'),
+        DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: 'false', DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false' },
+    })
+  } catch { throw new Error('Local credential unavailable') }
+}
+
+export function sandboxConnection(data: unknown) {
+  const { mcpEndpoint, token } = z.object({
+    mcpEndpoint: z.string(), token: z.string().regex(/^[!-~]{1,4096}$/),
+  }).parse(data)
+  const url = endpoint(mcpEndpoint)
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/mcp')
+    throw new Error('AppSandbox must use its local listener')
+  return { url, headers: { Authorization: 'Bearer ' + token } }
+}
+
+async function connection(spec: HttpConfig, signal: AbortSignal): Promise<{ url: URL, headers: Record<string,string> }> {
+  if ('appSandbox' in spec) {
+    const file = join(process.env.SystemDrive!, 'ProgramData/AppSandbox/host.json')
+    const stat = lstatSync(file)
+    if (!stat.isFile() || stat.size > 65536) throw new Error('AppSandbox discovery unavailable')
+    return sandboxConnection(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')))
+  }
+  const url = endpoint(spec.url)
+  if (!spec.auth) return { url, headers: {} }
+  if ('apiKeyEnv' in spec.auth) {
+    const key = windowsOperation('environment', spec.auth.apiKeyEnv)
+    if (!/^[!-~]{1,4096}$/.test(key)) throw new Error('API key unavailable')
+    return { url, headers: { 'x-api-key': key } }
+  }
+  const { accessToken } = await import('./mcp-oauth.ts')
+  return { url, headers: { Authorization: 'Bearer ' + await accessToken(url, spec.auth.oauth, signal) } }
+}
+
+export async function httpTransport(config: HttpConfig, signal: AbortSignal) {
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
+  const { url, headers } = await connection(httpSpec.parse(config), signal)
+  signal.throwIfAborted()
+  return new StreamableHTTPClientTransport(url, {
+    requestInit: { headers }, onInsufficientScope: 'throw',
+    fetch: async (input, init) => {
+      if (new URL(String(input)).href !== url.href) throw new Error('Unexpected MCP endpoint')
+      return fetch(input, { ...init, redirect: 'error' })
+    },
+    reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 },
+  })
+}

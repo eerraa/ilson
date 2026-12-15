@@ -1,0 +1,21 @@
+{
+  "cat.add.title": { "ko": "카탈로그 등록", "en": "Register catalog" },
+  "cat.review": { "ko": "변경 검토", "en": "Review changes" },
+  "cat.grant": { "ko": "작업자에게 부여…", "en": "Grant to an agent…" },
+  "cat.grant.tip": { "ko": "이 카탈로그를 미리 고른 권한 부여 창을 엽니다.", "en": "Opens the grant window with this catalog already chosen." },
+  "cat.action": { "ko": "작업", "en": "Action" },
+  "cat.name": { "ko": "카탈로그 이름", "en": "Catalog name" },
+  "cat.name.new": { "ko": "새 카탈로그 이름", "en": "New catalog name" },
+  "cat.name.existing": { "ko": "기존 카탈로그", "en": "Existing catalog" },
+  "cat.manifest": { "ko": "검토한 매니페스트", "en": "Reviewed manifest" },
+  "cat.manifest.path": { "ko": "매니페스트 경로", "en": "Manifest path" },
+  "cat.digest": { "ko": "마법사에서 확인한 SHA-256", "en": "SHA-256 confirmed in the wizard" },
+  "cat.digest.name": { "ko": "검토한 SHA-256", "en": "Reviewed SHA-256" },
+  "cat.guide": { "ko": "적용 전 확인", "en": "Before you apply" },
+  "cat.guide.inuse": { "ko": "사용 중이거나 기간을 재설정할 수 있는 권한이 쓰는 카탈로그는 바꾸거나 해제할 수 없습니다.", "en": "A catalog used by a grant that is in use, or whose period can still be reset, cannot be changed or unregistered." },
+  "cat.guide.nogrant": { "ko": "등록해도 작업자 권한은 부여되지 않습니다. 서버나 스크립트도 실행하지 않습니다.", "en": "Registering grants no agent access. It does not run the server or any script." },
+  "cat.changes": { "ko": "변경점", "en": "Changes" },
+  "cat.col.change": { "ko": "구분", "en": "Change" },
+  "cat.col.name": { "ko": "네임스페이스 · 이름", "en": "Namespace · name" },
+  "cat.col.kind": { "ko": "공개 범위 및 변경 사항", "en": "Exposure and changes" }
+}

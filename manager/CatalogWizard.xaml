@@ -1,0 +1,206 @@
+<Window x:Class="IlsonManager.CatalogWizard"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:l="clr-namespace:IlsonManager"
+ Title="{l:T wiz.title}" Width="800" Height="732" MinWidth="660" MinHeight="540"
+ Background="#F5F8FA" Foreground="{StaticResource Ink}" FontFamily="{Binding Font, Source={x:Static l:Loc.Instance}}" FontSize="14"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="TextBox">
+   <Setter Property="Padding" Value="8,5"/>
+   <Setter Property="BorderBrush" Value="#C1D0D9"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Field" TargetType="TextBlock" BasedOn="{StaticResource Label}">
+   <Setter Property="Margin" Value="0,10,0,4"/>
+  </Style>
+  <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource Label}">
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="Margin" Value="0,6,0,0"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="#152C39" Padding="24,16">
+   <StackPanel>
+    <DockPanel>
+     <TextBlock x:Name="Target" Foreground="#97E8D4" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13"/>
+     <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="19" Foreground="White" FontWeight="Bold" TextWrapping="Wrap"/>
+    </DockPanel>
+    <TextBlock x:Name="Steps" Foreground="White" Margin="0,10,0,0" TextWrapping="Wrap"/>
+   </StackPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Padding="20,13" Background="#E8EFF2">
+   <DockPanel>
+    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+     <Button x:Name="Dismiss" Content="{l:T common.close}" Click="DismissClick" IsCancel="True"/>
+     <Button x:Name="Back" Content="{l:T common.back}" Click="BackClick"/>
+     <Button x:Name="Next" Content="{l:T wiz.next.discover}" Style="{StaticResource Primary}" Click="NextClick"/>
+    </StackPanel>
+    <TextBlock x:Name="Feedback" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Margin="0,0,8,0"/>
+   </DockPanel>
+  </Border>
+  <Border Style="{StaticResource Card}" Margin="20,16" Padding="18,14">
+   <Grid x:Name="Pages">
+    <ScrollViewer x:Name="Setup" VerticalScrollBarVisibility="Auto">
+     <StackPanel Margin="0,0,6,0">
+      <TextBlock x:Name="SetupTitle" Style="{StaticResource Title}" Text="{l:T wiz.setup.title}"/>
+      <TextBlock x:Name="SetupHint" Style="{StaticResource Hint}" Text="{l:T wiz.setup.hint}"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.name}" TextWrapping="Wrap"/>
+        <TextBox x:Name="CatalogName" MaxLength="40" AutomationProperties.Name="{l:T cat.name}"/>
+       </StackPanel>
+       <StackPanel Grid.Column="2">
+        <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.space}" TextWrapping="Wrap"/>
+        <TextBox x:Name="Space" MaxLength="48" AutomationProperties.Name="{l:T wiz.space.name}"/>
+       </StackPanel>
+      </Grid>
+      <CheckBox x:Name="Replacing" Margin="0,10,0,0" VerticalContentAlignment="Center">
+       <TextBlock Text="{l:T wiz.replacing}" TextWrapping="Wrap"/>
+      </CheckBox>
+      <StackPanel x:Name="SkillSetup" Visibility="Collapsed">
+       <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.skillroot}"/>
+       <DockPanel>
+        <Button Content="{l:T wiz.browse}" Click="ChooseFolder" DockPanel.Dock="Right" Padding="12,5" Margin="8,0,0,0"/>
+        <TextBox x:Name="SkillRoot" MaxLength="256" AutomationProperties.Name="{l:T wiz.skillroot}"/>
+       </DockPanel>
+       <Border Background="#EFF6F7" Padding="15" Margin="0,16,0,0" CornerRadius="7">
+        <StackPanel>
+         <TextBlock FontWeight="SemiBold" Text="{l:T wiz.example}"/>
+         <TextBlock Margin="0,8,0,0" Text="{l:T wiz.example.1}"/>
+         <TextBlock Margin="0,4,0,0" Text="{l:T wiz.example.2}"/>
+         <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.example.hint}"/>
+        </StackPanel>
+       </Border>
+       <Border Background="#FFF3DB" Padding="14" Margin="0,14,0,0" CornerRadius="7">
+        <TextBlock TextWrapping="Wrap" Foreground="#75450A" FontSize="13"
+                   Text="{l:T wiz.skill.warning}"/>
+       </Border>
+      </StackPanel>
+      <StackPanel x:Name="McpSetup">
+      <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.summary}"/>
+      <TextBox x:Name="Summary" MaxLength="300" AutomationProperties.Name="{l:T wiz.summary.name}"/>
+      <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.transport}"/>
+      <ComboBox x:Name="Transport" SelectedIndex="0" AutomationProperties.Name="{l:T wiz.transport}">
+       <ComboBoxItem Content="stdio"/>
+       <ComboBoxItem Content="Streamable HTTP"/>
+       <ComboBoxItem Content="AppSandbox (localhost)"/>
+      </ComboBox>
+      <StackPanel x:Name="HttpSetup" Visibility="Collapsed">
+       <TextBlock Style="{StaticResource Field}" Text="MCP URL"/>
+       <TextBox x:Name="Endpoint" MaxLength="2048" AutomationProperties.Name="MCP URL"/>
+       <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.auth}"/>
+       <ComboBox x:Name="Authentication" SelectedIndex="0" AutomationProperties.Name="{l:T wiz.auth}">
+        <ComboBoxItem Content="{l:T wiz.none}"/>
+        <ComboBoxItem Content="OAuth"/>
+        <ComboBoxItem Content="{l:T wiz.api}"/>
+       </ComboBox>
+       <StackPanel x:Name="AuthOptions" Visibility="Collapsed">
+        <TextBlock x:Name="AccountLabel" Style="{StaticResource Field}" TextWrapping="Wrap"/>
+        <DockPanel>
+         <Button x:Name="Login" DockPanel.Dock="Right" Content="{l:T wiz.login}" Click="LoginClick" Padding="12,5" Margin="8,0,0,0"/>
+         <TextBox x:Name="Account" MaxLength="90" AutomationProperties.Name="{Binding Text, ElementName=AccountLabel}"/>
+        </DockPanel>
+       </StackPanel>
+       <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.http.hint}"/>
+      </StackPanel>
+      <StackPanel x:Name="StdioSetup">
+      <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.program}"/>
+      <DockPanel>
+       <Button Content="{l:T wiz.browse}" Click="ChooseProgram" DockPanel.Dock="Right" Padding="12,5" Margin="8,0,0,0"/>
+       <TextBox x:Name="ProgramPath" MaxLength="256" AutomationProperties.Name="{l:T wiz.program.name}"/>
+      </DockPanel>
+      <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.cwd}"/>
+      <DockPanel>
+       <Button Content="{l:T wiz.browse}" Click="ChooseFolder" DockPanel.Dock="Right" Padding="12,5" Margin="8,0,0,0"/>
+       <TextBox x:Name="WorkingFolder" MaxLength="256" AutomationProperties.Name="{l:T wiz.cwd}"/>
+      </DockPanel>
+      <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.args}" TextWrapping="Wrap"/>
+      <TextBox x:Name="Arguments" AcceptsReturn="True" Height="76" MaxLength="30000" VerticalContentAlignment="Top"
+               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="{l:T wiz.args.name}"/>
+      <Border Background="#FFF3DB" CornerRadius="6" Padding="12,9" Margin="0,12,0,0">
+       <TextBlock Foreground="#75450A" TextWrapping="Wrap" FontSize="13"
+          Text="{l:T wiz.mcp.warning}"/>
+      </Border>
+      </StackPanel>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+    <DockPanel x:Name="Pick" Visibility="Collapsed">
+     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <TextBlock x:Name="PickTitle" Style="{StaticResource Title}" Text="{l:T wiz.pick.title}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="PickHint" Style="{StaticResource Hint}" Text="{l:T wiz.pick.hint}"/>
+     </StackPanel>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+      <ListBox x:Name="Choices" BorderBrush="#C1D0D9" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{l:T wiz.tools}">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <CheckBox Content="{Binding Name}" IsChecked="{Binding Include}" Padding="5,0" Margin="6,8"
+                   VerticalContentAlignment="Center" Click="SelectTool"/>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel x:Name="SkillHint" Grid.Column="2" Visibility="Collapsed" Margin="4,5">
+       <TextBlock Text="{l:T wiz.skill.exposed}" FontWeight="Bold" TextWrapping="Wrap"/>
+       <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.skill.exposed.1}"/>
+       <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.skill.exposed.2}"/>
+       <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.skill.exposed.3}"/>
+       <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.skill.exposed.4}"/>
+      </StackPanel>
+      <ScrollViewer x:Name="McpEditor" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+       <StackPanel DataContext="{Binding SelectedItem, ElementName=Choices}" Margin="0,0,6,0">
+        <TextBlock Text="{Binding Name}" FontWeight="Bold" TextWrapping="Wrap"/>
+        <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.declaration}" TextWrapping="Wrap"/>
+        <TextBox Text="{Binding Declaration, Mode=OneWay}" Height="148" VerticalContentAlignment="Top" FontFamily="Consolas"
+                 IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        <CheckBox x:Name="UseFixed" IsChecked="{Binding Restrict}" Content="{l:T wiz.fixed}" Margin="0,14,0,0" VerticalContentAlignment="Center"/>
+        <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.fixed.hint}"/>
+        <StackPanel IsEnabled="{Binding IsChecked, ElementName=UseFixed}">
+         <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.fixed.input}"/>
+         <TextBox x:Name="FixedInput" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" MaxLength="8192" FontFamily="Consolas" AutomationProperties.Name="{l:T wiz.fixed.input.name}" TextChanged="EditedInput"/>
+         <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.fixed.description}"/>
+         <TextBox x:Name="ToolDescription" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" MaxLength="1024" AutomationProperties.Name="{l:T wiz.fixed.description}"/>
+        </StackPanel>
+       </StackPanel>
+      </ScrollViewer>
+     </Grid>
+    </DockPanel>
+    <DockPanel x:Name="Review" Visibility="Collapsed">
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Style="{StaticResource Title}" Text="{l:T wiz.review}"/>
+      <TextBlock x:Name="ReviewTitle" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+      <TextBlock x:Name="DigestLabel" Style="{StaticResource Field}" Text="{l:T wiz.digest}" TextWrapping="Wrap"/>
+      <TextBox x:Name="Digest" IsReadOnly="True" FontFamily="Consolas" AutomationProperties.Name="SHA-256"/>
+      <TextBlock x:Name="ReviewHint" Style="{StaticResource Hint}" Text="{l:T wiz.review.hint}"/>
+      <DockPanel x:Name="SkillReview" Margin="0,12,0,0" Visibility="Collapsed">
+       <ComboBox x:Name="SkillView" DockPanel.Dock="Right" MinWidth="165" Padding="8,4" Margin="10,0,0,0"
+                 SelectionChanged="ShowPreview" AutomationProperties.Name="{l:T wiz.view}">
+        <ComboBoxItem Content="{l:T wiz.view.scope}"/><ComboBoxItem Content="{l:T wiz.view.body}"/><ComboBoxItem Content="{l:T wiz.view.manifest}"/>
+       </ComboBox>
+       <ComboBox x:Name="SkillList" DisplayMemberPath="Name" Padding="8,4" SelectionChanged="ShowPreview" AutomationProperties.Name="{l:T wiz.skill.pick}"/>
+      </DockPanel>
+     </StackPanel>
+     <CheckBox x:Name="Reviewed" DockPanel.Dock="Bottom" Margin="0,12,0,0" VerticalContentAlignment="Center"
+               Content="{l:T wiz.reviewed}">
+      <CheckBox.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></CheckBox.ContentTemplate>
+     </CheckBox>
+     <TextBox x:Name="Manifest" IsReadOnly="True" Margin="0,10,0,0" VerticalContentAlignment="Top" FontFamily="Consolas"
+              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="{l:T wiz.manifest}"/>
+    </DockPanel>
+    <StackPanel x:Name="Done" Visibility="Collapsed">
+     <TextBlock Style="{StaticResource Title}" Text="{l:T wiz.saved}" Foreground="{StaticResource Accent}"/>
+     <TextBlock x:Name="Saved" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,14,0,0"/>
+     <TextBox x:Name="SavedHash" IsReadOnly="True" FontFamily="Consolas" Margin="0,12,0,12"/>
+     <TextBlock Text="{l:T wiz.saved.only}" TextWrapping="Wrap"/>
+     <TextBlock Style="{StaticResource Field}" Text="{l:T wiz.next.steps}"/>
+     <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.next.1}"/>
+     <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.next.2}"/>
+     <TextBlock Style="{StaticResource Hint}" Text="{l:T wiz.next.3}"/>
+     <Button x:Name="ManageSaved" HorizontalAlignment="Left" Style="{StaticResource Primary}" Margin="0,20,0,0"
+             Click="ManageSavedClick" Content="{l:T wiz.register}"/>
+    </StackPanel>
+   </Grid>
+  </Border>
+ </DockPanel>
+</Window>

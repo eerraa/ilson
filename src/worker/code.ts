@@ -1,0 +1,162 @@
+import { Worker } from 'node:worker_threads'
+import { parseCodemodeSource } from '@earendil-works/pi-codemode/source'
+import type { CodemodeError, CodemodeResult } from '@earendil-works/pi-codemode'
+import type { Journal } from './journal.ts'
+import { scriptTools } from '../tools.ts'
+import { audit, Call, fail, failure, requestBytes, send, size } from './protocol.ts'
+import type { Config, Failure, Outcome, Result } from './protocol.ts'
+import { scriptOutput } from './script-output.ts'
+import { grantedRoutes } from './catalog-binding.ts'
+import { pngBlocks } from './images.ts'
+
+const maxCalls = 512
+const computeMs = 30_000
+type Invoke = (call: Call, tool: string, args: unknown) => Promise<Outcome>
+type Task = { index: number, tool: string, json: string | null, op?: string }
+type Message = { batch: Task[] } | { result: CodemodeResult } | { limit: true }
+
+function scriptError(error: CodemodeError): Failure {
+  // Pi prepends the full error, which may itself contain frame-shaped lines.
+  const head = error.message ? error.name + ': ' + error.message : String(error.name)
+  const frames = error.stack?.startsWith(head + '\n') ? error.stack.slice(head.length + 1) : ''
+  const at = /^[ \t]*at (?:[^\n]* \()?codemode\.js:(\d+)(?::\d+)?\)?$/m.exec(frames)
+  const line = at ? Number(at[1]) : null
+  if (error.kind === 'timeout') return { code: 'deadline', message: 'Script time limit reached', line }
+  if (error.kind === 'script' && error.name === 'InternalError' && error.message === 'out of memory') {
+    return { code: 'memory_limit', message: 'Script memory exhausted', line }
+  }
+  const message = error.kind === 'script' ? error.message.slice(0, 256) : ''
+  return { code: 'script_error', message: message || 'Script failed', line }
+}
+
+export async function code(config: Config, call: Call, script: string, invoke: Invoke, journal: Journal): Promise<Result> {
+  const { limits } = config
+  let space = limits.answerBytes
+  if (space < 160) fail('too_large', 'Answer limit too small for a script')
+  const deadline = call.end - 100
+  if (deadline <= Date.now()) fail('deadline', 'No time left for a script')
+  const { code: body, options } = parseCodemodeSource(script)
+  const { store, first, restarted } = journal.loadStore(call.scope)
+  const recovery = { worker: config.incarnation, restarted, keys: Object.keys(store).length }
+  const thread = new Worker(new URL('./sandbox.ts', import.meta.url), {
+    workerData: { script: body, store, recovery, tools: scriptTools,
+      routes: grantedRoutes(config), maxCalls, requestBytes },
+    env: {}, resourceLimits: { maxOldGenerationSizeMb: 256, stackSizeMb: 4 },
+  })
+  const finished = Promise.withResolvers<CodemodeResult>()
+  const reads: Task[] = [], changes: Task[] = []
+  const active = new Set<Promise<void>>()
+  let reading = 0, changing = false, count = 0, stopped = false
+  const timeout = () => finished.reject({ code: 'deadline', message: 'Script time limit reached' })
+  const alarm = setTimeout(timeout, deadline - Date.now())
+  // Only the interpreter thread's active time counts. Waiting for host I/O
+  // is idle, even with multiple tools pending. A spinning VM remains active.
+  const exhausted = () => thread.performance.eventLoopUtilization().active >= computeMs
+  const watch = setInterval(() => { if (exhausted()) timeout() }, 100)
+  call.controller.signal.addEventListener('abort', timeout, { once: true })
+
+  async function run({ index, tool, json, op }: Task) {
+    const args = json === null ? { op } : JSON.parse(json)
+    const leaf = new Call(call.id, deadline)
+    leaf.index = count++
+    call.inner.set(leaf.index, leaf)
+    let answer: Outcome
+    try {
+      await leaf.ask('inner', { tool, op, fields: audit(args ?? {}) })
+      const envelope = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: { agent: config.agent } } }
+      if (json === null || Buffer.byteLength(json) + size(envelope) - 1 > requestBytes) {
+        fail('too_large', 'Inner request too large')
+      }
+      answer = await invoke(leaf, tool, args)
+    } catch (e) {
+      answer = { ok: false, error: failure(e) }
+    } finally {
+      call.effect ||= leaf.effect
+      call.inner.delete(leaf.index)
+    }
+    send({ t: 'innerDone', id: call.id, index: leaf.index, effect: leaf.effect, code: answer.ok ? 'ok' : answer.error.code,
+      job: config.jobEvents && answer.ok && (tool === 'pc_exec' || tool === 'pc_job') ? answer.result.job : undefined })
+    if (stopped) return
+    if (Date.now() >= deadline || (answer.ok && leaf.waitClipped && answer.result.status === 'running')) return timeout()
+    thread.postMessage({ index, answer: answer.ok ? answer.result : { error: answer.error } })
+  }
+
+  function pump() {
+    while (!stopped && Date.now() < deadline) {
+      const read = reading < limits.scriptReads && reads[0]
+      const change = !changing && changes[0]
+      if (!read && !change) break
+      const isRead = read && (!change || read.index < change.index)
+      const task = (isRead ? reads : changes).shift()!
+      if (isRead) reading++
+      else changing = true
+      const pending = run(task).catch(finished.reject).finally(() => {
+        active.delete(pending)
+        if (isRead) reading--
+        else changing = false
+        pump()
+      })
+      active.add(pending)
+    }
+  }
+
+  thread.on('message', (message: Message) => {
+    if (stopped) return
+    if (Date.now() >= deadline || exhausted()) return timeout()
+    if ('result' in message) return finished.resolve(message.result)
+    if ('limit' in message) return finished.reject({ code: 'call_limit', message: 'Too many inner calls' })
+    for (const task of message.batch) {
+      const { tool, op, json } = task
+      if (!scriptTools.some(t => t.name === tool) || task.index >= maxCalls) {
+        return finished.reject({ code: 'call_limit', message: 'Inner call limit reached' })
+      }
+      // Reserve a complete receipt even on worker loss or a router timeout.
+      space -= size({ tool, op, code: 'unknown_outcome', durationMs: 999999 }) + 1
+      if (space < 160) return finished.reject({ code: 'too_large', message: 'No room for another receipt' })
+      const read = tool === 'pc_read' || tool === 'pc_glob' || tool === 'pc_grep' ||
+        (tool === 'pc_job' && (json === null || JSON.parse(json)?.cancel !== true))
+      if (read) reads.push(task)
+      else changes.push(task)
+    }
+    pump()
+  })
+  thread.once('error', e => finished.reject((e as NodeJS.ErrnoException).code === 'ERR_WORKER_OUT_OF_MEMORY'
+    ? { code: 'memory_limit', message: 'Interpreter memory exhausted' }
+    : { code: 'script_error', message: 'Interpreter failed' }))
+  thread.once('exit', () => finished.reject({ code: 'script_error', message: 'Interpreter ended unexpectedly' }))
+  let result
+  try {
+    result = await finished.promise
+  } finally {
+    stopped = true
+    clearTimeout(alarm)
+    clearInterval(watch)
+    call.controller.signal.removeEventListener('abort', timeout)
+    for (const leaf of call.inner.values()) leaf.cancel()
+    await Promise.all([thread.terminate(), ...active])
+  }
+  call.check()
+  const tokens = options.maxOutputTokens ?? 12288
+  if (!result.ok) {
+    const error = scriptError(result.error)
+    const text = result.output.filter(item => item.type === 'text')
+    if (text.length && space >= 320) {
+      const { value, ...partial } = scriptOutput(config, text, null, tokens, space - 160)
+      error.partial = partial
+    }
+    throw error
+  }
+  const images = pngBlocks(result.output)
+  if (images.length) call.images = images
+  const notice = restarted ? { recovery: { restarted, keys: recovery.keys } } : {}
+  const answer = scriptOutput(config, result.output, result.value, tokens, space - size({ calls: [], ...notice }))
+  call.check()
+  const writes = result.storeWrites
+  if (first || restarted || writes.delete.length || Object.keys(writes.set).length) {
+    const next = { ...store, ...writes.set }
+    for (const key of writes.delete) delete next[key]
+    const snapshot = JSON.stringify(next)
+    call.commitStore = () => journal.saveStore(call.scope, snapshot)
+  }
+  return { ...answer, ...notice }
+}

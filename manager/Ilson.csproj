@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Console.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Ilson</AssemblyName>
+    <RootNamespace>IlsonManager</RootNamespace>
+    <Version>0.0.3</Version>
+    <AssemblyTitle>Ilson Manager</AssemblyTitle>
+    <Product>Ilson Manager</Product>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing;System.Windows.Forms" />
+    <EmbeddedResource Include="Console.ico" />
+    <!-- Display text in Korean and English, one table per window. Loc loads every IlsonManager.strings.*.json. -->
+    <EmbeddedResource Include="strings/*.json" />
+    <Compile Remove="tests/**/*.cs" />
+    <InternalsVisibleTo Include="ManagerChecks" />
+  </ItemGroup>
+</Project>
