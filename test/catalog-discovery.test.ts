@@ -18,10 +18,18 @@ test('empty catalog preserves every existing core signature and lookup', () => {
   const catalog = build()
   const brief = scriptTools.map(tool => ({
     ...tool, description: tool.description.split('\n', 1)[0],
-    inputSchema: JSON.parse(JSON.stringify(tool.inputSchema, (k, v) => k === 'description' ? undefined : v)),
+    inputSchema: JSON.parse(JSON.stringify(tool.overviewInput ?? tool.inputSchema, (k, v) => k === 'description' ? undefined : v)),
   }))
   const namespaces = [{ name: 'ilson', description: 'Files, search, changes and jobs on the assigned PC.', instructions }]
   assert.equal(catalog.overview(), discover({ tools: brief, namespaces }, 'api', brief.map(t => t.name)))
+  assert.deepEqual(scriptTools.filter(t => t.overviewInput).map(t => t.name), ['pc_exec'])
+  const exec = scriptTools.find(t => t.name === 'pc_exec')!
+  const [common, variants] = exec.overviewInput!.allOf
+  for (const [i, branch] of (exec.inputSchema.anyOf as any[]).entries()) {
+    const variant = (variants!.anyOf as any[])[i]
+    assert.deepEqual({ ...common!.properties, ...variant.properties }, branch.properties)
+    assert.deepEqual([...(common!.required ?? []), ...variant.required], branch.required)
+  }
   assert.deepEqual(catalog.namespaces, namespaces)
   assert.deepEqual(catalog.tools, scriptTools)
   assert.equal(catalog.routes.size, 0)

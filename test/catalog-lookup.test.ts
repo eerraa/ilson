@@ -161,7 +161,7 @@ test('hints never show an unclear input as {} and mark sessions, limited values 
 test('core hints show pc_exec alternatives and clipping shortens only the sentence', () => {
   const catalog = build()
   const exec = find(catalog, { namespace: 'ilson', limit: 20 }).find(h => h.name === 'pc_exec')!
-  assert.match(exec.hint, /\{op, \(script, shell:enum \| program, args\), cwd\?, timeoutSeconds\?, waitSeconds\?\}$/)
+  assert.match(exec.hint, /\{op, \(script, shell:enum \| program, args\), cwd\?, timeoutSeconds\?, waitSeconds\?, track\?, produces\?\}$/)
   const write = find(catalog, { namespace: 'ilson', limit: 20 }).find(h => h.name === 'pc_write')!
   assert.match(write.hint, /\{path, op, mode:enum, content, base\?\}$/)
   for (const hit of find(catalog, { namespace: 'ilson', limit: 20 })) assert.ok(hit.hint.length <= lookupLimits.hintChars, hit.name)

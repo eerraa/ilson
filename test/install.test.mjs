@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { checkDocs, installedGuide, serverDocs } from '../scripts/doc-links.mjs'
+import { checkDocs, installedGuide, serverDocs, svgFiles } from '../scripts/doc-links.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -29,7 +29,11 @@ test('offline install stages only the runtime and can use an isolated home', t =
   assert.deepEqual(readdirSync(target).sort(),
     ['CATALOG.ko.md', 'CATALOG.md', 'LICENSE.pi', 'README.ko.md', 'README.md', 'bin', 'docs', 'node_modules', 'package-lock.json', 'package.json', 'src'])
   assert.deepEqual(checkDocs(target, serverDocs), [])
-  assert.deepEqual(readdirSync(join(target, 'docs')).sort(), serverDocs.flat().filter(f => f.startsWith('docs/')).map(f => f.slice(5)).sort())
+  assert.deepEqual(readdirSync(join(target, 'docs')).sort(), serverDocs.flat().filter(f => f.startsWith('docs/')).map(f => f.slice(5)).concat('svg').sort())
+  assert.deepEqual(readdirSync(join(target, 'docs/svg')).sort(), [...svgFiles].sort())
+  for (const file of svgFiles) {
+    assert.deepEqual(readFileSync(join(target, 'docs/svg', file)), readFileSync(join(root, 'docs/svg', file)))
+  }
   for (const file of serverDocs.flat()) {
     assert.equal(readFileSync(join(target, file), 'utf8'), installedGuide(readFileSync(join(root, file), 'utf8'), false))
   }
@@ -40,9 +44,15 @@ test('offline install stages only the runtime and can use an isolated home', t =
     'src/catalog-management.ts', 'src/catalog-wizard.ts']) {
     assert.deepEqual(readFileSync(join(target, file)), readFileSync(join(root, file)))
   }
-  const { dependencies, devDependencies } = JSON.parse(readFileSync(join(target, 'package.json')))
+  const { dependencies } = JSON.parse(readFileSync(join(target, 'package.json')))
   for (const name of Object.keys(dependencies)) assert.ok(existsSync(join(target, 'node_modules', name, 'package.json')))
-  for (const name of Object.keys(devDependencies)) assert.ok(!existsSync(join(target, 'node_modules', name, 'package.json')))
+  // Check the entire dev-only dependency tree. A direct devDependency may also
+  // be required at runtime (protobufjs requires @types/node through Pi).
+  const { packages } = JSON.parse(readFileSync(join(target, 'package-lock.json')))
+  assert.equal(packages['node_modules/typescript'].dev, true)
+  for (const [path, info] of Object.entries(packages)) {
+    if (info.dev) assert.ok(!existsSync(join(target, path, 'package.json')), path)
+  }
   const check = run(['--input-type=module', '-e', [
     "import { cli } from './src/cli.ts'",
     "console.log(await cli(['status', '--json'], Date.now, process.cwd(), process.cwd()))",

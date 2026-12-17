@@ -1,3 +1,4 @@
+import { verificationGuide } from './harness.ts'
 import { z } from 'zod'
 import type { Agents, Tool } from './agents.ts'
 import { agentPattern } from './grants.ts'
@@ -7,13 +8,13 @@ import { fileOutputs } from './worker/file-outputs.ts'
 import { jobOutputs } from './worker/job-outputs.ts'
 import type { Png } from './worker/images.ts'
 
-const general = '\nUse your agent, relative paths, one call per 1 MiB request. Check platform errors for JSON error.code. Back off on busy. '
-const access = 'Only owners can undo time expiry, preserving agent id and op history. Other ends are permanent. ' +
-  'denied means this call changed nothing. If blocked, report to whoever launched you and stop.'
-const lost = 'Lost reply, deadline or worker_lost'
-const repeat = lost + ' or withheld may hide effects. On retry, keep the same op and arguments even after access returns. ' +
+const general = '\nRelative paths. 1 MiB/call. Check error.code. Back off on busy. '
+const access = 'Only owners can undo time expiry, keeping agent id and op history. Other ends are permanent. ' +
+  'denied means no change by this call. If blocked, report to whoever launched you and stop.'
+const repeat = 'Lost reply, deadline or worker_lost or withheld may hide effects. On retry, keep the same op and arguments even after access returns. ' +
   'If you joined a running op, denied says nothing about its outcome. '
-const jobAdvice = 'Check any returned job id with pc_job before choosing a new op. A start uses the op even on a nonzero exit. ' +
+const jobAdvice = 'No requery for failed_to_start or for more:false with exited (code present), timed_out or cancelled. ' +
+  'Otherwise check the returned job id with pc_job before choosing a new op. A start uses the op even on a nonzero exit. ' +
   'A refusal before launch leaves the op free. failed_to_start records a job without running the program. Correct with a new op. Inspect unknown first.'
 const search = ' Globs ignore case. Use *, ?, ** across folders, {ts,tsx}, [a-z] or leading ! to exclude. ' +
   'Skips links, .git and inaccessible entries. .gitignore supports *, ?, **, # comments, ! negation, / anchors and trailing / for folders. No escapes or classes. ' +
@@ -21,15 +22,16 @@ const search = ' Globs ignore case. Use *, ?, ** across folders, {ts,tsx}, [a-z]
 const file = ' UTF-8 without NUL, 4 MiB before and after. On changed reread and recompute. On in_use check open handles.'
 const job = ' Check status. Missing code is inconclusive. Exits including 126 are results. ' + jobAdvice
 const output = ' Page combined output via nextCursor. tail previews [tailStart,tailEnd) of totalBytes. Cursors skip droppedRange [start,end). Caps may hide fields.'
-function recovery(name: Tool) {
-  switch (name) {
-    case 'pc_code': return general + repeat + 'On unknown_outcome inspect the file or query pc_job by op. Retry reads and queries. ' + jobAdvice + ' ' + access
-    case 'pc_read': return general + 'Check UTF-8 and NUL on not_text, path on refused_path. Retry reads after a lost reply, deadline or worker_lost. ' + access
-    case 'pc_glob': case 'pc_grep': return general + 'Restart after a lost reply, deadline or worker_lost. ' + access
-    case 'pc_write': case 'pc_edit': return general + repeat + 'Check paths on refused_path. Inspect files on unknown_outcome before retrying. ' + access
-    case 'pc_exec': return general + repeat + 'Check shell on unsupported. On unknown_outcome query pc_job by op. Command capacity can stay zero. ' + access
-    case 'pc_job': return general + 'Repeat queries after a lost reply, deadline or worker_lost. ' + access
-  }
+const afterLoss = ' after a lost reply, deadline or worker_lost. '
+const restart = 'Restart' + afterLoss
+const inspect = repeat + 'Check paths on refused_path. Inspect files on unknown_outcome before retrying. '
+const recovery: Record<Tool, string> = {
+  pc_code: repeat + 'On unknown_outcome inspect the file or query pc_job by op. Retry reads and queries. ' + jobAdvice + ' ',
+  pc_read: 'Check UTF-8 and NUL on not_text, path on refused_path. Retry reads' + afterLoss,
+  pc_glob: restart, pc_grep: restart,
+  pc_write: inspect, pc_edit: inspect,
+  pc_exec: repeat + 'Check shell on unsupported. On unknown_outcome query pc_job by op. Command capacity can stay zero. ',
+  pc_job: 'Repeat queries' + afterLoss,
 }
 const descriptions: Record<Tool, string> = {
   pc_code: 'Run a raw async JavaScript body on the PC: chain several steps in one request and return one filtered summary. ' +
@@ -40,7 +42,7 @@ const descriptions: Record<Tool, string> = {
     'Hints use a? for optional fields, a:enum or a:const for restricted values, (a | b) for alternatives. ' +
     'For details or "check api(name)", await api(name) before calling. For core tools await api(). ' +
     'For granted screenshots show PNGs with image(r.images[0]), never return base64. For desktop snapshots use await uiDiff(current.value,previous?.value). Use fresh refs. ' +
-    'The script has no op. Failure does not undo inner changes. For long commands use pc_exec directly, then pc_job.\n' +
+    'The script has no op. Failure does not undo inner changes. After interruption inspect pc_job({review:true}). For long commands use pc_exec directly, then pc_job. For checks set track to source and test paths.\n' +
     'No Node, imports or network. For MCP status polls await sleep(1000), backing off to 5 s; one wait at a time, 1–10000 integer ms, inside the deadline. ' +
     'Use console.log(), text(), return JSON or exit(). store(key,value) and load(key) persist small nonsecret JSON per agent session on success. ' +
     'After a restart check recovery or await recovery() inside JS. Restart searches and refresh refs. For stateful MCP steps pass expectedSession from result.session. On session_lost recheck live state with a fresh op. ' +
@@ -58,12 +60,12 @@ const descriptions: Record<Tool, string> = {
     'truncated marks clipped hits, contextTruncated clipped context. Check skippedLines (>1 MiB) and nonText paths per page. Keep hits before the first non-text line (NUL or bad UTF-8).' + search,
   pc_write: 'Create, replace or append verbatim text.\nCreate makes missing parents. Supply pc_read version as base except on create. ' +
     'Returns next version. Check createdFolders and omittedFolders on failure. Use pc_edit for targeted changes.' + file,
-  pc_edit: 'Batch disjoint edits against one original file.\nCopy whitespace, merge overlaps, keep targets unique. ' +
+  pc_edit: 'Edit one file. For multiple files, check:true on each first.\nIf all return checked:true, repeat without check. No rollback.\nCopy whitespace, merge overlaps, keep targets unique. ' +
     'Preserves BOM and local line endings by default. Use exact:true for verbatim edits. Returns version plus optional replacements, ' +
     'firstChangedLine (pc_read offset) and diff at original UTF-16 offsets. Reread if truncated.' + file,
-  pc_exec: 'Use op with either program + args or shell + script.\nNamed programs require root cwd. Git Bash allows 32,000 UTF-16 units. ' +
-    'Wait 30 s by default, cap 100 s. Use waitSeconds:0 to submit and pc_job by job or op to collect.' + output + job,
-  pc_job: 'List jobs, collect or cancel one by job or op, or page a saved script result.\nSet waitSeconds to wait (default 0, cap 100 s). ' +
+  pc_exec: 'Use op with program + args or shell + script.\nUse shell for .cmd/.bat and built-ins.\nNamed programs require root cwd. Git Bash allows 32,000 UTF-16 units. ' +
+    'For checks set track to source and test paths. Rebuild after edits with a new op and produces for generated paths. Check exit 0, inputs.state and outputs.state. Unchanged outputs are unknown. match compares snapshots only. Test the rebuilt files. Wait 30 s, cap 100 s. Use waitSeconds:0 to submit, pc_job to collect.' + output + job,
+  pc_job: 'List jobs or collect by job or op. After interruption use review:true.\nPage with cursor for edits and tracked jobs. Check exit codes and current states. Reread saved paths. For edits alone use edits:true.\nSet waitSeconds to wait (default 0, cap 100 s). ' +
     'Poll while running even if more is false. After exit read while more. Start at zero for missed output. Use returned byte offsets. ' +
     'Back off at incomplete UTF-8. outputTruncated marks discarded bytes, outputRemoved an unavailable log. ' +
     'Use cancel:true with one selector. A withheld cancellation may have run. Call pc_job again to confirm. For pc_code use scriptOutput with cursor alone even without commands. ' +
@@ -73,10 +75,30 @@ const descriptions: Record<Tool, string> = {
 // titled failure object so a multi-tool api() answer declares its fields just once.
 const outputs = { ...fileOutputs, ...jobOutputs } satisfies Record<Exclude<Tool, 'pc_code'>, z.ZodType>
 const rejected = z.toJSONSchema(z.strictObject({ error: toolFailure }))
+// Pi reuses a named declaration only for the same schema object. Zod expands
+// each occurrence, including the ones inside the job review union.
+const declarations = new Map<string, object>()
+function outputSchema(schema: z.ZodType) {
+  return JSON.parse(JSON.stringify(z.toJSONSchema(schema)), (_, value) => {
+    if (!value?.title) return value
+    const key = JSON.stringify(value)
+    if (!declarations.has(key)) declarations.set(key, value)
+    return declarations.get(key)
+  })
+}
+// Show the shared options once in Pi's TypeScript signature. The strict
+// execution validator and the direct MCP input schema stay unchanged.
+const { script, shell, ...shared } = schemas.pc_exec.options[0].shape
+const { program, args } = schemas.pc_exec.options[1].shape
+const execSignature = { allOf: [
+  z.toJSONSchema(z.object(shared), { io: 'input' }),
+  z.toJSONSchema(z.union([z.object({ script, shell }), z.object({ program, args })]), { io: 'input' }),
+] }
 export const scriptTools = (Object.keys(schemas) as Tool[]).filter(name => name !== 'pc_code').map(name => ({
   name, namespace: 'ilson', description: descriptions[name],
   inputSchema: z.toJSONSchema(schemas[name], { io: 'input' }),
-  outputSchema: { anyOf: [z.toJSONSchema(outputs[name]), rejected] },
+  ...(name === 'pc_exec' && { overviewInput: execSignature }),
+  outputSchema: { anyOf: [outputSchema(outputs[name]), rejected] },
 }))
 
 // Every hint is sent: ChatGPT stores a missing destructiveHint as true, also for a read-only tool.
@@ -90,40 +112,43 @@ const annotations: Record<Tool, object> = {
   pc_job: { ...changing, destructiveHint: false },
 }
 
-const agent = z.string().regex(agentPattern).describe('Your assigned agent id for this connection. It selects your folder and permissions.')
+const agent = z.string().regex(agentPattern).describe('Assigned agent id.')
 const selector = z.object({ agent })
-const inputs = {
-  pc_code: schemas.pc_code.extend({ agent }),
-  pc_read: schemas.pc_read.extend({ agent }),
-  pc_glob: schemas.pc_glob.extend({ agent }),
-  pc_grep: schemas.pc_grep.extend({ agent }),
-  pc_write: schemas.pc_write.extend({ agent }),
-  pc_edit: schemas.pc_edit.extend({ agent }),
-  pc_exec: z.strictObject({ ...schemas.pc_exec.options[0].shape, ...schemas.pc_exec.options[1].shape, agent }),
-  pc_job: schemas.pc_job.extend({ agent }),
-}
-
-const tools = (Object.keys(inputs) as Tool[]).map(name => {
-  const schema = z.toJSONSchema(inputs[name], { io: 'input' })
+// Keep external registration tied to the explicitly annotated tools.
+const tools = (Object.keys(annotations) as Tool[]).map(name => {
+  const input = name === 'pc_exec'
+    ? z.strictObject({ ...schemas.pc_exec.options[0].shape, ...schemas.pc_exec.options[1].shape, agent })
+    : schemas[name].extend({ agent })
+  const schema = z.toJSONSchema(input, { io: 'input' })
   // Some clients render only the branches of a top-level anyOf, hiding every
-  // sibling property. Keep all nine fields visible and require exactly one pair.
+  // sibling property. Keep all fields visible and require exactly one pair.
   if (name === 'pc_exec') {
     schema.required = ['agent', 'op']
     schema.if = { required: ['script'] }
     schema.then = { required: ['shell'], not: { anyOf: [{ required: ['program'] }, { required: ['args'] }] } }
     schema.else = { required: ['program', 'args'], not: { required: ['shell'] } }
   }
-  return { name, description: descriptions[name] + recovery(name), annotations: annotations[name], inputSchema: { ...schema, type: 'object' } as { type: 'object' } }
+  return { name, description: descriptions[name] + general + recovery[name] + access,
+    annotations: annotations[name], inputSchema: { ...schema, type: 'object' } as { type: 'object' } }
 })
 
-function result(value: object, isError = false, images: Png[] = []) {
-  return { content: [{ type: 'text' as const, text: JSON.stringify(value) }, ...images], isError }
+function result(value: Record<string, unknown>, isError = false, images: Png[] = []) {
+  const text = JSON.stringify(value)
+  // Some clients synthesize a generic structured error when only text is
+  // provided. Mirror the released body, never the worker's private result.
+  // Avoid duplicating large script output, images and successful responses.
+  return { content: [{ type: 'text' as const, text }, ...images], isError,
+    ...(isError && Buffer.byteLength(text) <= 4096 && { structuredContent: value }) }
 }
 
-export function provide(engine: Agents, arrival: number, signal: AbortSignal): ToolProvider {
+export function provide(engine: Agents, arrival: number, signal: AbortSignal, guide = () => verificationGuide): ToolProvider {
   return ({ server }, connection) => {
     server.registerCapabilities({ tools: {} })
-    server.setRequestHandler('tools/list', () => ({ tools }))
+    server.setRequestHandler('tools/list', () => {
+      const text = guide()
+      return { tools: text ? tools.map(tool => tool.name === 'pc_code'
+        ? { ...tool, description: tool.description + '\n' + text } : tool) : tools }
+    })
     server.setRequestHandler('tools/call', async ({ params }) => {
       const tool = params.name as Tool
       // The dispatcher checks the grant before validating the remaining arguments.
@@ -131,8 +156,11 @@ export function provide(engine: Agents, arrival: number, signal: AbortSignal): T
       const error = parsed.success ? undefined : failure(parsed.error)
       const { agent: _, ...args } = params.arguments ?? {}
       const session = params._meta?.['openai/session']
-      const scope = typeof session === 'string' && session ? hash(session) : undefined
-      const caller = scope?.slice(0, 12)
+      // Preserve existing snapshots. A Codex thread can outlive its sessionId.
+      const thread = params._meta?.threadId
+      const scope = typeof session === 'string' && session ? hash(session)
+        : typeof thread === 'string' && thread ? 'thread:' + hash(thread) : undefined
+      const caller = scope?.replace(/^thread:/, '').slice(0, 12)
       const answer = await engine.call({ connection: connection.id, agent: parsed.success ? parsed.data.agent : '',
         tool, args, caller, scope, arrival, signal }, error)
       if (answer.ok) return result(answer.result, false, answer.images)

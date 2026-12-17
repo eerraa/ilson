@@ -1,11 +1,13 @@
+import { runManagement } from './management-input.ts'
+import { Refused, refuse, openManagement, checkManagement } from './management-state.ts'
 // Local manager only. Read a reviewed file, never launch its server or grant access.
 import { lstatSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { resolve } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { formatManifest, registration, serverSpec, sourceSpec } from './catalog.ts'
 import { program } from './cli.ts'
-import { hash as connectionHash, homePath, type Ceiling } from './state.ts'
+import { hash as connectionHash, type Ceiling } from './state.ts'
 import { entriesOf, readManifest, type Manifest } from './worker/catalog-binding.ts'
 import { catalogLabel, isCatalogProgram } from './worker/catalog-program.ts'
 import { hash, redact } from './worker/protocol.ts'
@@ -18,13 +20,9 @@ const request = z.strictObject({
   file: z.string().regex(/^[a-z]:[\\/][^:\x00-\x1f]+\.json$/i).optional(), digest: sha.optional(),
 })
 type Request = z.infer<typeof request>
-class Refused extends Error {}
-function refuse(reason: string): never { throw new Refused(reason) }
 
 function inspect(db: DatabaseSync, input: Request) {
-  const version = db.prepare('PRAGMA user_version').get()?.user_version
-  if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) refuse('uninitialized')
-  if (version !== 5) refuse('inactive')
+  checkManagement(db, 'inactive')
   const rows = db.prepare('SELECT id,label,activated,revoked,ceiling FROM connections').all()
     .filter(row => connectionHash(String(row.id)).slice(0, 12) === input.key)
   const [row] = rows
@@ -132,12 +130,7 @@ export async function manage(step: string, value: unknown) {
     const apply = step === 'apply'
     if ((!apply && step !== 'preview') || apply !== !!revision ||
         (action === 'remove' ? file || digest : !file || !digest)) refuse('invalid-file')
-    const path = join(homePath(), 'state.db')
-    const stat = lstatSync(path, { throwIfNoEntry: false })
-    // A home where the server has never started has no state yet. Never create it from here.
-    if (!stat) refuse('uninitialized')
-    if (!stat.isFile()) refuse('inactive')
-    const db = new DatabaseSync(path, { readOnly: !apply, timeout: 5000 })
+    const db = openManagement(apply, 'inactive')
     try {
       const { id, old, state, name } = inspect(db, input)
       const previous = old?.args[2]
@@ -170,17 +163,4 @@ export async function manage(step: string, value: unknown) {
   }
 }
 
-if (import.meta.main) {
-  try {
-    let body = ''
-    process.stdin.setEncoding('utf8')
-    for await (const chunk of process.stdin) {
-      body += chunk
-      if (body.length > 65536) throw new Error()
-    }
-    console.log(JSON.stringify(await manage(process.argv[2] ?? '', JSON.parse(body))))
-  } catch {
-    console.error('Catalog management failed')
-    process.exitCode = 1
-  }
-}
+if (import.meta.main) await runManagement(manage, 65536, 'Catalog management failed')

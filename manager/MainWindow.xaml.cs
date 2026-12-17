@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     private DateTime? stamp;
     private bool serverFailed, logsFailed, accessFailed, auditFailed, relocalizing, syncingLanguage;
     private Router? firstStatus;
+    // The harness value being saved. Shown, disabled, until the saved state is read back.
+    private bool? harnessPending;
 
     public MainWindow() : this(null) { }
 
@@ -151,6 +153,7 @@ public partial class MainWindow : Window
         busy = true;
         Refresh.IsEnabled = ServerTab.IsEnabled = AccessTab.IsEnabled = AccessPage.IsEnabled = AuditTab.IsEnabled = AuditPage.IsEnabled =
             Power.IsEnabled = false;
+        ShowHarness();
         Note(() => Loc.T("불러오는 중…", "Loading…"));
         stamp = null;
         Stamp.Text = "";
@@ -189,6 +192,7 @@ public partial class MainWindow : Window
             busy = false;
             Refresh.IsEnabled = ServerTab.IsEnabled = AccessTab.IsEnabled = AccessPage.IsEnabled = AuditTab.IsEnabled = AuditPage.IsEnabled = true;
             Power.IsEnabled = server != null;
+            ShowHarness();
             if (current == Section.Access) DisplayAccess();
         }
     }
@@ -577,6 +581,7 @@ public partial class MainWindow : Window
     // Show the last status read; a failed read is shown as unknown.
     private void ShowServer()
     {
+        ShowHarness();
         if (server is not { } status) {
             SetupHint.Visibility = Visibility.Collapsed;
             if (!serverFailed) return;
@@ -666,4 +671,71 @@ public partial class MainWindow : Window
             "up" => Loc.T("서버 시작", "Server started"), "shutdown" => Loc.T("서버 종료", "Server shut down"),
             "stop" => Loc.T("요청 차단", "Requests blocked"), _ => Loc.T("요청 다시 받기", "Accepting requests again") });
     });
+
+    // The harness setting from the last status read, or the value being saved until it is read back.
+    // Unknown (not read yet, read failed, or an older CLI that does not report it) is never shown as on or off.
+    // Whether a live server serves it is separate: false only warns and the saved setting stays editable.
+    private void ShowHarness()
+    {
+        var saved = server?.Harness;
+        var unconfirmed = server is { Live: true, HarnessServed: false };
+        HarnessWarning.Visibility = unconfirmed ? Visibility.Visible : Visibility.Collapsed;
+        HarnessSwitch.IsChecked = harnessPending ?? saved;
+        HarnessSwitch.Content = Loc.Key("main.harness.switch") + (harnessPending != null ? Loc.T(" · 저장 중…", " · saving…") :
+            server == null ? (serverFailed ? Loc.T(" · 확인 실패", " · check failed") : "") :
+            saved == null ? Loc.T(" · 설치된 일손은 지원 안 함", " · not supported by the installed Ilson") : "");
+        var why = server == null ? (serverFailed ? Loc.T("서버 상태를 확인하지 못했습니다. F5로 다시 확인하세요.",
+                "Could not read the server status. Press F5 to check again.") : null) :
+            saved == null ? Loc.T("설치된 일손 CLI가 이 설정을 알려 주지 않습니다. 이 설정을 지원하는 일손 서버와 관리 앱을 함께 설치하세요.",
+                "The installed Ilson CLI does not report this setting. Install an Ilson server and manager that both support it.") : Ui.Busy;
+        var enabled = harnessPending == null && saved != null && !busy;
+        Ui.Reason(HarnessSwitch, enabled, why);
+        // Screen readers hear what the prompt does with the check box, plus the reason while it is unavailable.
+        System.Windows.Automation.AutomationProperties.SetHelpText(HarnessSwitch, (enabled || string.IsNullOrEmpty(why) ? "" : why + " ") +
+            (unconfirmed ? Loc.Key("main.harness.unconfirmed").TrimStart('⚠', ' ') + " " : "") + Loc.Key("main.harness.about"));
+    }
+
+    // Saved only on a click, then read back with the server status. A failure shows the error and the saved state again.
+    // Other reads are skipped while it saves (busy), so an older status cannot replace the result.
+    private async void HarnessClick(object sender, RoutedEventArgs e)
+    {
+        var wanted = HarnessSwitch.IsChecked == true;
+        if (busy || modal || !ready || server is not { Harness: { } saved } || saved == wanted) { ShowHarness(); return; }
+        harnessPending = wanted;
+        try {
+            await Run(async () => {
+                Note(() => wanted ? Loc.T("자체 검증 프롬프트를 켜는 중…", "Turning on the self-verification prompt…") :
+                    Loc.T("자체 검증 프롬프트를 끄는 중…", "Turning off the self-verification prompt…"));
+                OperatorError? failure = null;
+                try {
+                    if (await api.Harness(wanted) != wanted) failure = Clients.HarnessUnconfirmed();
+                } catch (OperatorError ex) { failure = ex; }
+                catch (Exception) { failure = Clients.HarnessUnconfirmed(); }
+                try { await ReadServer(); }
+                finally { harnessPending = null; }
+                if (failure == null && server?.Harness != wanted) failure = Clients.HarnessUnconfirmed();
+                if (failure is { } error) {
+                    Note(() => error.Message + " " + Loc.T("저장된 설정을 다시 표시합니다.", "The saved setting is shown again."), true);
+                    return;
+                }
+                // Saved, not applied. Only a live server that confirmed support is said to pick it up; otherwise the note hedges.
+                var at = DateTime.Now;
+                var live = server?.Live == true;
+                var served = server?.HarnessServed;
+                Note(() => "✓ " + at.ToString("HH:mm") + " " +
+                    (wanted ? Loc.T("자체 검증 프롬프트를 켜짐으로 저장했습니다. ", "Self-verification prompt saved as on. ") :
+                        Loc.T("자체 검증 프롬프트를 꺼짐으로 저장했습니다. ", "Self-verification prompt saved as off. ")) +
+                    (!live ? Loc.T("서버를 시작하면 다음 tools/list부터 반영됩니다. ", "It applies from the next tools/list after the server starts. ") :
+                        served == true ? Loc.T("실행 중인 서버는 다음 tools/list부터 반영합니다. ", "The running server applies it from the next tools/list. ") :
+                        served == false ? Loc.T("실행 중인 서버가 지원을 확인하지 않았습니다. 일손을 업데이트한 뒤 서버를 다시 시작해야 반영될 수 있습니다. ",
+                            "The running server has not confirmed support. It may apply only after you update Ilson and restart the server. ") :
+                        Loc.T("이 설정을 지원하는 서버는 다음 tools/list부터 반영하며, 업데이트 전에 시작한 서버는 다시 시작해야 반영됩니다. ",
+                            "A server that supports it applies it from the next tools/list; a server started before an update needs a restart. ")) +
+                    Loc.T("클라이언트에서 도구를 새로고침하거나 다시 연결해야 할 수 있습니다.", "Clients may need to refresh their tools or reconnect."));
+            });
+        } finally {
+            harnessPending = null;
+            ShowHarness();
+        }
+    }
 }

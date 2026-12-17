@@ -46,7 +46,7 @@ export async function setup(t: TestContext, local = true, provider?: ToolProvide
   await assert.rejects(startRouter({ port: 0 }), /public-url/)
   if (!local) await run('config', 'set', 'public-url', 'https://example.com')
   running = await startRouter({ port: 0, local, shareLocalPorts, probe: !provider && !engine, provider, now })
-  const { http, url } = running
+  const { url } = running
   const get = (path: string, headers: Record<string, string> = {}) => fetch(url + path, { redirect: 'manual', headers })
   const post = (path: string, body: string, headers: Record<string, string> = {}) =>
     fetch(url + path, { method: 'POST', body, headers })

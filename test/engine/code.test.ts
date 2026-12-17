@@ -176,7 +176,7 @@ test('one script per agent and a clipped command wait leaves a queryable job', a
   earlyFailure(await a.call('pc_code', { script: 'return 1' }), 'busy', 49152)
   const reply = await waiting
   assert.equal(reply.error?.code, 'deadline')
-  assert.deepEqual(receipts(reply.calls), [{ tool: 'pc_exec', op: 'run', code: 'ok' }])
+  assert.deepEqual(receipts(reply.calls), [{ tool: 'pc_exec', op: 'run', code: 'ok', command: { status: 'running' } }])
   assert.ok(Date.now() - start < 2000)
   assert.equal((await a.ok('pc_job', { op: 'run' })).status, 'running')
   const blocked = await a.ok('pc_code', { script: 'return await tools.pc_exec(' + JSON.stringify(long('second')) + ')' })
@@ -184,7 +184,7 @@ test('one script per agent and a clipped command wait leaves a queryable job', a
   assert.equal(blocked.value.error.code, 'busy')
   const wait = await a.call('pc_code', { script: 'return await tools.pc_job({op:"run",waitSeconds:100})' })
   assert.equal(wait.error.code, 'deadline')
-  assert.deepEqual(receipts(wait.calls), [{ tool: 'pc_job', op: 'run', code: 'ok' }])
+  assert.deepEqual(receipts(wait.calls), [{ tool: 'pc_job', op: 'run', code: 'ok', command: { status: 'running' } }])
   const cancel = await a.ok('pc_code', { script: 'return await tools.pc_job({op:"run",cancel:true,waitSeconds:1})' })
   assert.equal(cancel.value.status, 'cancelled')
 })
@@ -230,7 +230,10 @@ test('the release check conceals receipts and values after grant end, including 
       })
       const script = (agent === 'writer' ? 'await tools.pc_write({op:"x",path:"x",content:"text",mode:"create"});' : '') +
         'return await tools.pc_read({path:"test.txt"})'
-      const reply = await a.call('pc_code', { script })
+      const raw = await c.rpc('tools/call', { name: 'pc_code', arguments: { agent, script } })
+      assert.equal(raw.isError, true)
+      const reply = JSON.parse(raw.content[0].text)
+      assert.deepEqual(raw.structuredContent, reply)
       assert.equal(reply.error.code, agent === 'writer' ? 'withheld' : 'denied')
       assert.deepEqual(Object.keys(reply), ['error'])
     }
@@ -267,7 +270,7 @@ test('an ok command receipt can describe a failed start, recoverable by op', asy
   const args = { op: 'missing', program: join(f.project, 'missing.exe'), args: [] }
   const run = 'await tools.pc_exec(' + JSON.stringify(args) + ')'
   const first = await a.ok('pc_code', { script: 'return ' + run })
-  assert.deepEqual(receipts(first.calls), [{ tool: 'pc_exec', op: 'missing', code: 'ok' }])
+  assert.deepEqual(receipts(first.calls), [{ tool: 'pc_exec', op: 'missing', code: 'ok', command: { status: 'failed_to_start' } }])
   assert.equal(first.value.status, 'failed_to_start')
   const lost = await a.call('pc_code', { script: run + '\nthrow Error("after start")' })
   assert.equal(lost.error.code, 'script_error')
@@ -423,6 +426,10 @@ test('Pi discovery shows all typed inner results, compact signatures and targete
   assert.match(value.info.instructions, /readResult\(scriptOutput\)/)
   assert.ok(Buffer.byteLength(value.index) < 1000)
   assert.ok(Buffer.byteLength(value.overview) < 6000)
+  const exec = value.overview.split('\n').find((s: string) => s.startsWith('tools.pc_exec('))
+  assert.equal(exec.match(/track\?:/g)?.length, 1)
+  assert.match(exec, /produces\?.*script: string.*shell:.*program: string.*args: string\[\]/)
+  assert.match(exec, /interrupted\?: true/)
   assert.doesNotMatch(value.overview, /Promise<unknown>|First line \(1-based\)/)
   assert.equal(value.overview.match(/type ToolFailure =/g)?.length, 1)
   for (const [name, field] of Object.entries(fields)) {
@@ -574,6 +581,48 @@ test('pi store survives worker loss, commits on success only and stays within it
   assert.deepEqual(next.value, [{ n: 3 }, { ...next.recovery, worker: a.worker()!.incarnation }])
   assert.notEqual(a.worker()!.incarnation, worker.incarnation)
   assert.equal((await a.ok('pc_code', load)).recovery, undefined)
+})
+
+test('a new thread can detect a lost command before acting without inheriting another store', async t => {
+  const f = await engine(t)
+  const c = await f.connect()
+  const a = await c.add('one'), other = await c.add('two')
+  const run = async (threadId: string, script: string, agent = a.agent) => {
+    const r = await c.rpc('tools/call', { name: 'pc_code', arguments: { agent, script }, _meta: { threadId } })
+    return JSON.parse(r.content[0].text)
+  }
+  const inspect = 'return [load("private"),await recovery()]'
+  assert.equal((await run('A', 'store("private",42)')).recovery, undefined)
+  const request = { ...long('lost'), track: [read.path], produces: ['output.txt'],
+    args: ['-e', "require('fs').appendFileSync('output.txt','once');setTimeout(()=>{},30000)"] }
+  const job = await a.ok('pc_exec', request)
+  const output = join(f.project, 'output.txt')
+  await until(() => fs.existsSync(output) && statSync(output).size === 4)
+  const running = await run('live', inspect)
+  assert.equal(running.value[1].unresolved, undefined)
+  assert.equal(running.recovery, undefined)
+  const worker = a.worker()!
+  worker.child.kill()
+  await worker.closed
+  assert.equal((await run('B', 'throw Error("stop")')).error.code, 'script_error')
+  const next = await run('B', 'const r=await recovery();return [load("private"),r,r.unresolved && await tools.pc_job({review:true})]')
+  assert.deepEqual(next.recovery, { restarted: false, keys: 0, unresolved: true })
+  assert.equal(next.value[0], null)
+  assert.deepEqual(next.value[1], { ...next.recovery, worker: a.worker()!.incarnation })
+  const [lost] = next.value[2].review
+  assert.deepEqual([lost.job, lost.status, lost.inputs.state, lost.outputs.state], [job.job, 'unknown', 'unknown', 'unknown'])
+  assert.deepEqual(lost.outputs.files, [{ path: 'output.txt', state: 'unknown' }])
+  const again = await run('B', inspect)
+  assert.equal(again.recovery, undefined)
+  assert.equal(again.value[1].unresolved, true)
+  const prior = await run('A', inspect)
+  assert.deepEqual(prior.recovery, { restarted: true, keys: 1, unresolved: true })
+  assert.equal(prior.value[0], 42)
+  const unrelated = await run('B', inspect, other.agent)
+  assert.equal(unrelated.recovery, undefined)
+  assert.equal(unrelated.value[1].unresolved, undefined)
+  await a.error('pc_exec', request, 'unknown_outcome')
+  assert.equal(readFileSync(output, 'utf8'), 'once')
 })
 
 test('session snapshots and restart notices are independent including missing metadata', async t => {

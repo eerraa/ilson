@@ -26,6 +26,7 @@ export const fileOutputs = {
     linesCut: z.int().positive().optional(), skippedLines: z.array(z.strictObject(position)).optional() }),
   pc_write: z.union([z.strictObject({ version, createdFolders: z.array(z.string()).optional() }), compact]),
   pc_edit: z.union([
+    z.strictObject({ checked: z.literal(true), replacements: edited.replacements, firstChangedLine: edited.firstChangedLine }),
     z.strictObject({ ...edited, normalized: z.boolean(), bomPreserved: z.boolean(), diff: z.string(), truncated: z.boolean() }),
     z.strictObject({ ...edited, truncated: z.literal(true) }),
     compact,

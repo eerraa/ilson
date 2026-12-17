@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { clearHarnessServed, connectionGuide, markHarnessServed } from './harness.ts'
 import { McpServer } from '@modelcontextprotocol/server'
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import { agents } from './agents.ts'
@@ -231,11 +232,11 @@ export async function startRouter(options: Options = {}) {
         }
         if (rpc === undefined) return json(res, 400, { error: 'invalid_request' })
         const auth = { token: access, clientId: row.client, scopes: ['mcp'], expiresAt: row.expires / 1000, extra: { id } }
-        const server = new McpServer({ name: 'ilson', version: '0.0.4' })
+        const server = new McpServer({ name: 'ilson', version: '0.0.5' })
         const controller = new AbortController()
         if (res.destroyed) return
         res.once('close', () => { if (!res.writableFinished) controller.abort() })
-        const provider = custom ?? provide(engine, arrival, controller.signal)
+        const provider = custom ?? provide(engine, arrival, controller.signal, () => connectionGuide(db, row.id))
         provider(server, { id: row.id, label: row.label, ceiling: JSON.parse(row.ceiling) })
         const transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: undefined, enableJsonResponse: true,
@@ -265,6 +266,9 @@ export async function startRouter(options: Options = {}) {
   const closed = Promise.withResolvers<void>()
   http.once('close', async () => {
     try { await engine?.close() } finally {
+      // After the router row stops counting as live, so a live boot is never seen without its marker.
+      // Also after a partial start. A database fault only leaves a stale marker the next start replaces.
+      try { clearHarnessServed(db, boot) } catch { engineLog('Router could not clear its guide marker') }
       db.close()
       owner.close()
       closed.resolve()
@@ -284,6 +288,8 @@ export async function startRouter(options: Options = {}) {
   try {
     if (shutdownCount(db) !== generation) throw new Error('Shutdown requested')
     pinIssuer(db, origin ?? url)
+    // Before agents() writes the router row, so a live boot is never seen without its marker.
+    if (!custom) markHarnessServed(db, boot)
     engine = agents(db, dir, settings, prefix, boot, now)
   } catch (error) {
     http.close()

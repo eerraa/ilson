@@ -226,7 +226,7 @@ function edit(text: string, args: Args<'pc_edit'>, max: number, call: Call) {
     }
     content += replacement
     if (content.length > editLimit) fail('too_large', 'edits[' + index + '] (' + counts[index] + ' matches) exceeds 4 MiB. Reduce replacement size')
-    if (!truncated) {
+    if (!args.check && !truncated) {
       const hunk = '@@ offset ' + start + ' @@\n-' + text.slice(start, end).replaceAll('\n', '\n-') +
         '\n+' + replacement.replaceAll('\n', '\n+') + '\n'
       diffBytes += size(hunk) - 2
@@ -253,6 +253,18 @@ function edit(text: string, args: Args<'pc_edit'>, max: number, call: Call) {
   return { content, ...info, firstChangedLine, diff, truncated }
 }
 
+// Both paths validate the same base, matches, normalization and output limits.
+// A later publication rereads the original under the ordinary folder lock.
+function prepareEdit(config: Config, args: Args<'pc_edit'>, call: Call) {
+  const { text } = load(walk(config, args.path), editLimit, args.base)
+  return edit(text, args, config.limits.answerBytes, call)
+}
+
+export function checkEdit(config: Config, args: Args<'pc_edit'>, call: Call) {
+  const { replacements, firstChangedLine } = prepareEdit(config, args, call)
+  return { checked: true, replacements, firstChangedLine }
+}
+
 async function attempt(config: Config, args: Change, parent: string, name: string, call: Call, held: Config['rootId']) {
   const create = 'mode' in args && args.mode === 'create'
   const dir = walk(config, parent)
@@ -266,10 +278,11 @@ async function attempt(config: Config, args: Change, parent: string, name: strin
       fail('exists', 'File already exists')
     }
     result = { content: args.content }
+  } else if ('edits' in args) {
+    result = prepareEdit(config, args, call)
   } else {
     const { text } = load(walk(config, args.path), editLimit, args.base)
-    result = 'edits' in args ? edit(text, args, config.limits.answerBytes, call) :
-      { content: args.mode === 'append' ? text + args.content : args.content }
+    result = { content: args.mode === 'append' ? text + args.content : args.content }
   }
   const { content, ...summary } = result
   if (Buffer.byteLength(content) > editLimit) fail('too_large', 'File exceeds 4 MiB')

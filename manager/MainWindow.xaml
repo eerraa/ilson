@@ -45,10 +45,11 @@
     <DockPanel.Style>
      <Style TargetType="DockPanel">
       <!-- Keep room for the record list when a longer status line or a larger font leaves less height: the page scrolls instead. -->
-      <Setter Property="MinHeight" Value="460"/>
+      <!-- Includes the wrapped harness description at the minimum width; its warning line, when shown, scrolls with the page. -->
+      <Setter Property="MinHeight" Value="548"/>
       <Style.Triggers>
        <DataTrigger Binding="{Binding Visibility, ElementName=SetupHint}" Value="Visible">
-        <Setter Property="MinHeight" Value="548"/>
+        <Setter Property="MinHeight" Value="636"/>
        </DataTrigger>
       </Style.Triggers>
      </Style>
@@ -99,6 +100,19 @@
         <CheckBox x:Name="AutoStart" Content="{l:T tray.applogin}" Margin="0,3,0,3" VerticalContentAlignment="Center"
                   ToolTip="{l:T main.applogin.tip}"/>
        </WrapPanel>
+      </DockPanel>
+      <!-- One server-wide setting. It shows only the saved value read from the CLI; unknown is neither on nor off.
+           A live server that has not confirmed serving the prompt gets a warning; nothing here claims it is served. -->
+      <DockPanel Margin="0,8,0,0">
+       <TextBlock x:Name="HarnessLabel" Style="{StaticResource Label}" Text="{l:T main.harness}" VerticalAlignment="Top" Margin="0,4,10,0"/>
+       <StackPanel>
+        <CheckBox x:Name="HarnessSwitch" Content="{l:T main.harness.switch}" IsEnabled="False" IsChecked="{x:Null}" Click="HarnessClick"
+                  HorizontalAlignment="Left" Margin="0,3,0,3" VerticalContentAlignment="Center" Tag="{l:T main.harness.tip}"/>
+        <!-- Aligned with the check box text, not its box. Shown only while a live server has not confirmed support. -->
+        <TextBlock x:Name="HarnessWarning" Foreground="#75450A" FontSize="13" Text="{l:T main.harness.unconfirmed}" TextWrapping="Wrap"
+                   Margin="20,1,0,2" Visibility="Collapsed"/>
+        <TextBlock x:Name="HarnessAbout" Style="{StaticResource Label}" Text="{l:T main.harness.about}" TextWrapping="Wrap" Margin="20,1,0,0"/>
+       </StackPanel>
       </DockPanel>
      </StackPanel>
     </Border>

@@ -1,3 +1,4 @@
+import { runManagement } from './management-input.ts'
 // Local operator UI only. The command line contains only the step name.
 // Only "discover" starts a server. No step writes to the ilson database.
 import { z } from 'zod'
@@ -69,17 +70,4 @@ export async function wizard(step: string, input: unknown) {
   return { status, ...formatManifest({ format: 1, servers: [{ source: server, entries }], bundles: [] }) }
 }
 
-if (import.meta.main) {
-  try {
-    let text = ''
-    process.stdin.setEncoding('utf8')
-    for await (const chunk of process.stdin) {
-      text += chunk
-      if (text.length > 16 * 1024 * 1024) throw new Error()
-    }
-    console.log(JSON.stringify(await wizard(process.argv[2] ?? '', JSON.parse(text))))
-  } catch {
-    console.error('Catalog wizard failed')
-    process.exitCode = 1
-  }
-}
+if (import.meta.main) await runManagement(wizard, 16 * 1024 * 1024, 'Catalog wizard failed')

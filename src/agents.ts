@@ -24,13 +24,13 @@ export type Request = {
   connection: string, agent: string, tool: Tool, args: Record<string, unknown>,
   arrival: number, signal: AbortSignal, caller?: string, scope?: string
 }
-type Completion = { value: Answer, effect: boolean, call?: Call, worker?: Worker }
+type Completion = { value: Answer, effect: boolean, call?: Call }
 type Call = Request & {
   id: string, deadline: number, timer: NodeJS.Timeout, watchdog: NodeJS.Timeout,
   finish: (answer: Answer, effect: boolean) => void, sent: boolean, extra: boolean
   permit: boolean
   ownerCancelled?: boolean
-  committing?: { value: Outcome, effect: boolean }
+  committing?: Outcome & { effect: boolean }
   createdFolders?: string[]
   script?: { compact: boolean, calls: Receipt[], effect: boolean, pending: Map<number, { fields: object, started: number, permit: boolean }> }
 }
@@ -45,7 +45,7 @@ type Message = { incarnation?: string, index?: number } & (
   ({ t: 'result', id: string, effect: boolean, staged?: boolean } & Outcome) |
   { t: 'stored', id: string, error?: Failure } | { t: 'permit', seq: number, id: string } |
   { t: 'inner', index: number, id: string, seq: number, tool: string, op?: string, fields: object } |
-  { t: 'innerDone', index: number, id: string, code: string, effect: boolean, job?: string } |
+  { t: 'innerDone', index: number, id: string, code: string, effect: boolean, job?: string, command?: Receipt['command'] } |
   { t: 'lock', seq: number, id: string, op: string, dev: string, ino: string, createdFolders?: string[] }
 )
 
@@ -104,14 +104,18 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   type Backlog = { connection: string, agent: string, rows: LogRow[], bytes: number, lost: number, scheduled?: boolean }
   const backlogs = new Map<string, Backlog>()
 
+  function enqueue(queue: Backlog, line: Buffer, count: number) {
+    if (queue.rows.length >= 128 || queue.bytes + line.length > 256 * 1024) return false
+    queue.rows.push({ line, count })
+    queue.bytes += line.length
+    return true
+  }
+
   function notice(queue: Backlog) {
     if (!queue.lost) return
     const row = { time: new Date(now()), connection: queue.connection, agent: redact(queue.agent), lostRows: queue.lost }
     const line = Buffer.from(JSON.stringify(row) + '\n')
-    if (queue.rows.length >= 128 || queue.bytes + line.length > 256 * 1024) return
-    queue.rows.push({ line, count: queue.lost })
-    queue.bytes += line.length
-    queue.lost = 0
+    if (enqueue(queue, line, queue.lost)) queue.lost = 0
   }
 
   function flush(stateDir: string, queue: Backlog) {
@@ -145,12 +149,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       queue = { connection, agent, rows: [], bytes: 0, lost: 0 }
       backlogs.set(stateDir, queue)
     }
-    if (queue.lost || line.length > limits.logBytes || queue.rows.length >= 128 || queue.bytes + line.length > 256 * 1024) {
-      queue.lost++
-    } else {
-      queue.rows.push({ line, count: 1 })
-      queue.bytes += line.length
-    }
+    if (queue.lost || line.length > limits.logBytes || !enqueue(queue, line, 1)) queue.lost++
   }
 
   function report() {
@@ -240,11 +239,12 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     })
   }
 
-  function finishInner(call: Call, index: number, code: string, job?: string) {
+  function finishInner(call: Call, index: number, code: string, job?: string, command?: Receipt['command']) {
     const script = call.script!
     const { fields, started } = script.pending.get(index)!
     const receipt = script.calls[index]!
     receipt.code = code
+    if (command) receipt.command = command
     receipt.durationMs = Math.max(0, Date.now() - started)
     log(join(dir, 'agents', call.connection, call.agent), call.connection, call.agent,
       { caller: call.caller, fromScript: true, tool: receipt.tool, ...fields, code, durationMs: receipt.durationMs,
@@ -282,11 +282,32 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     })
     const calls = script.compact ? compactReadReceipts(snapshot) : snapshot
     if (value.ok) {
-      const result = { calls, ...value.result }
-      if (size(result) <= limits.answerBytes) return { ok: true, result, ...(value.images && { images: value.images }) }
+      const result = fitReceipts({ calls, ...value.result })
+      if (result) return { ok: true, result, ...(value.images && { images: value.images }) }
       value = { ok: false, error: { code: 'too_large', message: 'Return value too large' } }
     }
     return { ok: false, calls, error: value.error }
+  }
+
+  // Keep every operation ID and make omissions visible. Spend the remaining
+  // bytes on failures and unfinished work before confirmed zero exits.
+  function fitReceipts<T extends object>(body: T & { calls?: PublicReceipt[] }) {
+    if (size(body) <= limits.answerBytes) return body
+    if (!body.calls?.some(c => c.command)) return
+    const calls: PublicReceipt[] = body.calls.map(({ command, ...base }) => base)
+    const compact = { ...body, calls, commandsOmitted: true }
+    let room = limits.answerBytes - size(compact)
+    if (room < 0) return
+    for (const success of [false, true]) {
+      for (const [index, { command }] of body.calls.entries()) {
+        if (!command || (command.status === 'exited' && command.exitCode === 0) !== success) continue
+        const cost = size({ command }) - 1
+        if (cost > room) continue
+        calls[index]!.command = command
+        room -= cost
+      }
+    }
+    return compact
   }
 
   // Measure exactly the JSON sent as MCP text, including the snapshot and any escaping.
@@ -296,7 +317,8 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     const short = code === 'denied' ? 'No change.' : code === 'withheld' ? 'A change may have run.' : 'Failed'
     for (const message of [error.message, short]) {
       const body = access ? { error: { code, message } } : { ...error.partial, calls, error: { code, message, line } }
-      if (size(body) <= limits.answerBytes) return body
+      const fitted = fitReceipts(body)
+      if (fitted) return fitted
     }
     // Configuration covers an empty list. The worker reserves space before each admission.
     throw new Error('Script failure exceeded the reserved answer size')
@@ -340,9 +362,9 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     const call = worker.calls.get(m.id)
     if (!call?.sent) return
     if (m.t === 'stored') {
-      if (!call.committing) return end(worker)
-      const { value, effect } = call.committing
-      return call.finish(m.error ? { ok: false, error: m.error } : value, effect)
+      const result = call.committing
+      if (!result) return end(worker)
+      return call.finish(m.error ? { ok: false, error: m.error } : result, result.effect)
     }
     if (m.t === 'result') {
       // Keep the slot until durable acknowledgement. Recheck access on release.
@@ -350,17 +372,19 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
         if (call.signal.aborted) return call.finish(late, m.effect)
         const approved = checked(worker.grant, { value: m, effect: m.effect, call })
         if (!approved.ok) return call.finish(approved, m.effect)
-        call.committing = { value: m, effect: m.effect }
+        call.committing = m
         return send(worker, { t: 'commitStore', id: call.id })
       }
       return call.finish(m, m.effect)
     }
     if (m.t === 'innerDone') {
       // A leaf can hit its deadline before its admission request reaches the pipe.
-      if (!call.script?.pending.has(m.index) && m.code === 'deadline') return
-      if (!call.script?.pending.has(m.index)) return end(worker)
+      if (!call.script?.pending.has(m.index)) {
+        if (m.code !== 'deadline') end(worker)
+        return
+      }
       call.script.effect ||= m.effect
-      return finishInner(call, m.index, m.code, m.job)
+      return finishInner(call, m.index, m.code, m.job, m.command)
     }
     if (m.t === 'done') return call.finish(late, possibleEffect(call))
     const { id, seq, t } = m
@@ -502,7 +526,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       timer: setTimeout(() => {
         if (waiting.has(call)) call.finish(busy, false)
         else if (!call.sent) call.finish(late, possibleEffect(call))
-        else answer.resolve({ value: late, effect: possibleEffect(call), call, worker })
+        else answer.resolve({ value: late, effect: possibleEffect(call), call })
       }, left),
       watchdog: setTimeout(() => end(worker, 'watchdog'), left + 2000),
       finish(value, effect) {
@@ -519,7 +543,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
         release(call)
         worker.calls.delete(id)
         waiting.delete(call)
-        answer.resolve({ value, effect, call, worker })
+        answer.resolve({ value, effect, call })
         if (running.delete(call)) queueMicrotask(admitScripts)
       },
     }

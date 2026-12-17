@@ -1182,6 +1182,146 @@ partial class Checks
         } finally { window.Close(); }
     }
 
+    // One server-wide setting, saved only on a click and always shown from a status read.
+    // check.mjs simulates a failed save, a CLI that does not report the setting and a live server that has or has not
+    // confirmed serving the prompt through signal files in the temporary home.
+    static async Task CheckHarness(Clients api)
+    {
+        static JsonElement J(string text) => JsonDocument.Parse(text).RootElement;
+        Assert(Clients.HarnessSetting(J("""{"harnessEnabled":true}""")) == true && Clients.HarnessSetting(J("""{"harnessEnabled":false}""")) == false &&
+            Clients.HarnessSetting(J("""{"router":{"live":false}}""")) == null && Clients.HarnessSetting(J("""{"harnessEnabled":"true"}""")) == null &&
+            Clients.HarnessSetting(J("[true]")) == null, "harness setting read only from a JSON boolean, missing means unknown");
+        Assert(Clients.HarnessServed(J("""{"harnessSupported":true}"""), true) == true && Clients.HarnessServed(J("""{"harnessSupported":false}"""), true) == false &&
+            Clients.HarnessServed(J("""{"harnessSupported":true}"""), false) == null && Clients.HarnessServed(J("""{"harnessEnabled":true}"""), true) == null &&
+            Clients.HarnessServed(J("""{"harnessSupported":"false"}"""), true) == null && Clients.HarnessServed(J("[false]"), true) == null,
+            "served state read only from a JSON boolean for a live server, independent of the saved setting; missing or stopped means unknown");
+        var home = Environment.GetEnvironmentVariable("ILSON_HOME")!;
+        string fail = Path.Combine(home, "test-harness-fail"), old = Path.Combine(home, "test-harness-old"), live = Path.Combine(home, "test-harness-live");
+        var before = await api.Status();
+        Assert(before.Harness == true, "self-verification prompt on by default");
+        // Never active, so the 20-second refresh cannot run between the steps below.
+        var window = new MainWindow(api) { ShowInTaskbar=false, ShowActivated=false, WindowStartupLocation=WindowStartupLocation.Manual,
+            Left=-12000, Top=-12000 };
+        var box = window.HarnessSwitch;
+        async Task Toggle(bool on)
+        {
+            box.IsChecked = on;
+            Click(box);
+            await Wait(() => window.Refresh.IsEnabled);
+        }
+        async Task Reread()
+        {
+            Click(window.Refresh);
+            await Wait(() => window.Refresh.IsEnabled);
+        }
+        window.Show();
+        try {
+            await Wait(() => window.Refresh.IsEnabled && window.State.Text == "서버 꺼짐");
+            static string Help(UIElement e) => System.Windows.Automation.AutomationProperties.GetHelpText(e);
+            Assert(window.HarnessLabel.Text == "에이전트 하네스" && box.IsEnabled && box.IsChecked == true && box.Content as string == "자체 검증 프롬프트" &&
+                box.ToolTip is string startTip && startTip.Contains("저장된") && startTip.Contains("다시 시작") && window.HarnessAbout.IsVisible &&
+                window.HarnessAbout.Text.Contains("pc_code") && window.HarnessAbout.Text.Contains("effort") && window.HarnessAbout.Text.Length < 110 &&
+                Help(box) == window.HarnessAbout.Text && window.HarnessWarning.Visibility != Visibility.Visible,
+                "switch shows the saved setting read at startup, says briefly what the prompt does and keeps details in the tooltip; a stopped server is not warned about");
+            box.IsChecked = false;
+            Click(box);
+            Assert(!box.IsEnabled && box.IsChecked == false && (box.Content as string)!.EndsWith("저장 중…") && !window.Refresh.IsEnabled,
+                "switch holds the requested value while it saves");
+            Click(window.Refresh);
+            await Wait(() => window.Refresh.IsEnabled);
+            var off = await api.Status();
+            Assert(off.Harness == false && box.IsChecked == false && box.IsEnabled && window.Notice.Text.Contains("꺼짐으로 저장") &&
+                window.Notice.Text.Contains("서버를 시작하면") && window.Notice.Text.Contains("다시 연결") && !window.Notice.Text.Contains("적용했") &&
+                !window.Notice.Text.StartsWith(Ui.ErrorPrefix), "refresh during the save is skipped; turning off is saved, read back and reported as saved, not applied");
+            Assert(off.Live == before.Live && off.Paused == before.Paused && off.Enrolling == before.Enrolling,
+                "the setting does not start the server, block requests or accept connections");
+            File.WriteAllText(fail, "");
+            await Toggle(true);
+            Assert((await api.Status()).Harness == false && box.IsChecked == false && box.IsEnabled &&
+                window.Notice.Text.StartsWith(Ui.ErrorPrefix) && window.Notice.Text.Contains("저장된 설정을 다시 표시합니다"),
+                "a failed save shows the error and rolls back to the saved setting");
+            File.Delete(fail);
+            await Toggle(true);
+            Assert((await api.Status()).Harness == true && box.IsChecked == true && window.Notice.Text.Contains("켜짐으로 저장"),
+                "turning on again is saved and read back");
+            // A live server that has not confirmed support: a warning, never a claim, and the saved setting stays editable.
+            File.WriteAllText(live, "false");
+            await Reread();
+            Assert(window.State.Text != "서버 꺼짐" && window.HarnessWarning.IsVisible && window.HarnessWarning.Text.Contains("확인하지 않았습니다") &&
+                window.HarnessWarning.Text.Contains("다시 시작") && box.IsEnabled && box.IsChecked == true && box.Content as string == "자체 검증 프롬프트" &&
+                Help(box).Contains("확인하지 않았습니다") && Help(box).EndsWith(window.HarnessAbout.Text),
+                "a live server without confirmed support shows a warning next to the editable switch, and screen readers hear it");
+            await Toggle(false);
+            Assert((await api.Status()).Harness == false && box.IsChecked == false && box.IsEnabled && window.HarnessWarning.IsVisible &&
+                window.Notice.Text.Contains("꺼짐으로 저장") && window.Notice.Text.Contains("지원을 확인하지 않았습니다") &&
+                window.Notice.Text.Contains("업데이트") && window.Notice.Text.Contains("다시 시작") && !window.Notice.Text.Contains("반영합니다"),
+                "saving with an unconfirmed live server says to update and restart instead of claiming the server applies it");
+            Loc.Apply(LanguageChoice.English);
+            try {
+                Assert(window.HarnessWarning.Text.Contains("has not confirmed") && window.HarnessWarning.Text.Contains("restart") &&
+                    !(window.HarnessWarning.Text + Help(box)).Any(c => c is >= '가' and <= '힣'), "the warning follows the display language");
+            } finally { Loc.Apply(LanguageChoice.Korean); }
+            File.WriteAllText(live, "true");
+            await Toggle(true);
+            Assert((await api.Status()).Harness == true && box.IsChecked == true && !window.HarnessWarning.IsVisible &&
+                window.Notice.Text.Contains("켜짐으로 저장") && window.Notice.Text.Contains("실행 중인 서버는 다음 tools/list부터 반영합니다"),
+                "a live server that confirmed support has no warning and the save says it applies from the next tool list");
+            File.WriteAllText(live, "\"false\"");
+            await Reread();
+            Assert(!window.HarnessWarning.IsVisible && box.IsEnabled && box.IsChecked == true, "a non-boolean served state is unknown, not a warning");
+            File.WriteAllText(live, "null");
+            await Toggle(false);
+            Assert(!window.HarnessWarning.IsVisible && window.Notice.Text.Contains("이 설정을 지원하는 서버는") && !window.Notice.Text.Contains("실행 중인 서버는"),
+                "a live server from an older CLI that does not report support is neither warned about nor claimed");
+            await Toggle(true);
+            File.Delete(live);
+            await Reread();
+            Assert(window.State.Text == "서버 꺼짐" && !window.HarnessWarning.IsVisible && box.IsChecked == true, "a stopped server again shows no warning");
+            File.WriteAllText(old, "");
+            Click(window.Refresh);
+            await Wait(() => window.Refresh.IsEnabled);
+            Assert(!box.IsEnabled && box.IsChecked == null && (box.Content as string)!.EndsWith("지원 안 함") && box.ToolTip is string tipKo &&
+                Help(box).StartsWith(tipKo) && Help(box).EndsWith(window.HarnessAbout.Text),
+                "a CLI without the setting disables the switch without claiming on, and screen readers hear why");
+            box.IsChecked = false;
+            Click(box);
+            Assert(window.Refresh.IsEnabled && box.IsChecked == null, "an unsupported switch saves nothing");
+            Loc.Apply(LanguageChoice.English);
+            try {
+                Assert(window.HarnessLabel.Text == "Agent harness" && box.Content as string == "Self-verification prompt · not supported by the installed Ilson" &&
+                    box.ToolTip is string tip && !(tip + Help(box) + window.HarnessAbout.Text).Any(c => c is >= '가' and <= '힣') &&
+                    window.HarnessAbout.Text.Contains("pc_code"), "switch, description and reason follow the display language");
+            } finally { Loc.Apply(LanguageChoice.Korean); }
+            File.Delete(old);
+            Click(window.Refresh);
+            await Wait(() => window.Refresh.IsEnabled);
+            Assert(box.IsEnabled && box.IsChecked == true && (await api.Status()).Harness == true, "saved setting kept while unsupported");
+            Render(window, "harness");
+            // The longest state: the warning and the description both wrap at the minimum size.
+            File.WriteAllText(live, "false");
+            await Reread();
+            Assert(window.HarnessWarning.IsVisible, "warning shown for the minimum-size render");
+            Render(window, "harness-unconfirmed");
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            await Task.Delay(120);
+            var card = (FrameworkElement)window.HarnessAbout.Parent;
+            Assert(window.HarnessAbout.ActualHeight > 0 && box.ActualWidth <= card.ActualWidth &&
+                window.HarnessAbout.TranslatePoint(new Point(window.HarnessAbout.ActualWidth, 0), window.ServerPage).X <= window.ServerPage.ViewportWidth &&
+                window.HarnessWarning.ActualHeight > 0 && window.HarnessWarning.ActualWidth <= card.ActualWidth &&
+                window.HarnessWarning.TranslatePoint(new Point(window.HarnessWarning.ActualWidth, 0), window.ServerPage).X <= window.ServerPage.ViewportWidth &&
+                window.ServerPage.ScrollableHeight > 0 && window.Activity.ActualHeight > 60,
+                "at minimum size the harness warning and description wrap inside the card and recent activity stays reachable");
+            Render(window, "harness-minimum");
+            Render(window, "harness-minimum-150", 1.5);
+        } finally {
+            File.Delete(fail);
+            File.Delete(old);
+            File.Delete(live);
+            window.Close();
+        }
+    }
+
     // Hold a synthetic first instance. Secondary launches exit before startup or tray access.
     static async Task CheckInstalledApp(string root)
     {
@@ -1280,6 +1420,7 @@ partial class Checks
             return;
         }
         Assert(!(await api.Status()).Live, "isolated server initially off");
+        await CheckHarness(api);
         bool allow = false;
         var window = new MainWindow(api, (_,_) => allow) { ShowInTaskbar=false, WindowStartupLocation=WindowStartupLocation.Manual, Left=-12000, Top=-12000 };
         var key = @"Software\IlsonManagerChecks-" + Guid.NewGuid().ToString("N");

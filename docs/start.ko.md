@@ -9,10 +9,10 @@
 ## Windows x64에 설치하기
 
 1. [Node.js 24 이상](https://nodejs.org/en/download)을 설치하세요. 관리 앱을 쓰려면 [.NET 8 데스크톱 런타임 x64](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)도 필요합니다.
-2. [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.4/Ilson-0.0.4-windows-x64.zip)과 [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.4/SHA256SUMS.txt)를 내려받고 해당 폴더에서 아래 명령을 실행하세요.
+2. [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.5/Ilson-0.0.5-windows-x64.zip)과 [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.5/SHA256SUMS.txt)를 내려받고 해당 폴더에서 아래 명령을 실행하세요.
 
 ```powershell
-Get-FileHash .\Ilson-0.0.4-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Ilson-0.0.5-windows-x64.zip -Algorithm SHA256
 ```
 
 해시가 일치하면 신뢰하는 사용자만 수정할 수 있는 새 폴더에 ZIP 전체를 풀고 그곳에서 PowerShell을 여세요. `src/cli.ts`, `node_modules`, `bin/launcher.exe`, `bin/logon.exe`가 있는지 확인하세요. 압축을 풀어도 서버가 시작되거나 시작 설정이 바뀌지 않습니다.

@@ -68,6 +68,7 @@ for (const answerBytes of [128, 160, 512]) {
     const edited = fileOutputs.pc_edit.parse(await a.ok('pc_edit', {
       path, op: 'edit', base: created.version, edits: [{ old: 'before', new: 'y'.repeat(1000) }],
     }))
+    assert.ok('version' in edited)
     assert.equal(edited.truncated, true)
     assert.equal('replacements' in edited, answerBytes >= 160)
     assert.equal('diff' in edited, answerBytes >= 512)

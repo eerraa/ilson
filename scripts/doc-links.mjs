@@ -4,8 +4,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
 // [English, Korean] for the source tree and for an installation made by install.mjs --manager.
-export const serverDocs = ['README', 'CATALOG', 'docs/start', 'docs/access', 'docs/agent', 'docs/operations', 'docs/build']
+export const serverDocs = ['README', 'CATALOG', 'docs/start', 'docs/access', 'docs/agent', 'docs/operations', 'docs/build', 'docs/benchmarks']
   .map(name => [name + '.md', name + '.ko.md'])
+// Release assets have fixed names. Do not ship extra workspace files.
+export const svgFiles = ['results.json', ...['codex', 'pi', 'dot'].flatMap(engine =>
+  ['low', 'medium', 'high', 'xhigh', 'max', 'persistent'].flatMap(level =>
+    [1, 2].map(sample => `${engine}-${level}-${sample}.svg`)))]
 export const sourceDocs = [...serverDocs, ['manager/README.md', 'manager/README.ko.md']]
 export const installedDocs = [...serverDocs, ['MANAGER.md', 'MANAGER.ko.md']]
 

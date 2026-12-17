@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { mark } from '../marks.ts'
 import { code } from './code.ts'
-import { publish, read } from './files.ts'
+import { checkEdit, publish, read } from './files.ts'
 import { Jobs, waitFor } from './jobs.ts'
 import { Journal } from './journal.ts'
 import { parts, verify } from './paths.ts'
@@ -18,9 +18,13 @@ const active = new Map<string, { fingerprint: string, promise: Promise<Result>, 
 async function change(args: Args<'pc_write' | 'pc_edit' | 'pc_exec'>, call: Call) {
   const { op } = args
   if (!('cwd' in args) && !config.write) fail('denied', 'Write disabled')
+  if ('edits' in args && args.check) {
+    if (active.has(op) || journal.get('op', op)) fail('invalid', 'Use a fresh op for a new edit check')
+    return checkEdit(config, args, call)
+  }
   const plan = 'cwd' in args ? jobs.prepare(args) : undefined
   // Omitted/false share the original serialized shape so historical retries still replay.
-  const effect = 'edits' in args && !args.exact ? { ...args, exact: undefined } : args
+  const effect = 'edits' in args ? { ...args, exact: args.exact || undefined, check: undefined } : args
   const fingerprint = 'cwd' in args ? plan!.fingerprint : hash(JSON.stringify({
     tool: 'edits' in args ? 'pc_edit' : 'pc_write', root: config.root, ...effect, path: parts(args.path).join('/'),
   }))
@@ -53,7 +57,7 @@ async function change(args: Args<'pc_write' | 'pc_edit' | 'pc_exec'>, call: Call
     let reserved = false
     const reserve = () => {
       call.check()
-      journal.reserve(op, fingerprint, job, plan?.shell, shellVersion)
+      journal.reserve(op, fingerprint, job, plan?.shell, shellVersion, 'path' in args ? args.path : undefined)
       reserved = true
     }
     const promise = (async () => {
@@ -110,7 +114,7 @@ async function invoke(call: Call, tool: string, args: unknown): Promise<Outcome>
         result = size(summary) <= config.limits.answerBytes ? summary : { version: result.version, truncated: true }
       } else if (result.job) {
         const compact: Result = { job: result.job, status: result.status, cancellation: result.cancellation, truncated: true }
-        for (const key of ['code', 'outputError', 'outputTruncated']) {
+        for (const key of ['code', 'inputs', 'outputs', 'outputError', 'outputTruncated', 'interrupted']) {
           if (result[key] !== undefined && size({ ...compact, [key]: result[key] }) <= config.limits.answerBytes) {
             compact[key] = result[key]
           }

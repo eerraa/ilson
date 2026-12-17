@@ -3,7 +3,7 @@ import type { BigIntStats } from 'node:fs'
 import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
-import { fileGlob } from './glob.ts'
+import { fileGlob, ignoreGlob } from './glob.ts'
 import { load, prefix } from './files.ts'
 import { checkedOpen, directoryLimit, parts, walk } from './paths.ts'
 import { fail, failure, hash, size } from './protocol.ts'
@@ -17,20 +17,6 @@ type Search = Args<'pc_grep' | 'pc_glob'>
 type Progress = { verify?: (checkBytes: boolean) => number, release?: (waiting?: Item) => void }
 type Item = { nonText?: string, cut?: { path: string, line: number }, bytes?: number, visited?: number, value?: string | Result, last?: boolean }
 type Rule = { base: string, include: boolean, dir: boolean, test: RegExp }
-
-function ignoreGlob(pattern: string) {
-  if (pattern.length > 2048) fail('invalid', 'Pattern too long')
-  const source = pattern.replace(/^\//, '').replace(/\*\*\/|\*\*|\*|\?|[.+^$()[\]{}|\\]/g, s => {
-    switch (s) {
-      case '**/': return '(?:.*/)?'
-      case '**': return '.*'
-      case '*': return '[^/]*'
-      case '?': return '[^/]'
-      default: return '\\' + s
-    }
-  })
-  return new RegExp((pattern.includes('/') ? '^' : '(?:^|/)') + source + '$', 'iu')
-}
 
 function child(base: string, name: string) {
   return base === '.' ? name : base + '/' + name
@@ -81,14 +67,17 @@ function window(data: Buffer, at: number, hitBytes: number, max: number) {
   return { text: prefix(data.subarray(start), max), at: at - start }
 }
 
+// V8 may reject a pattern either at construction or on the first exec.
+// Its diagnostic repeats the expression before the useful part.
+function invalidPattern(error: unknown): never {
+  fail('invalid', 'pattern — ' + (error as Error).message.slice(-256).toWellFormed())
+}
+
 function matcher(args: Args<'pc_grep'>) {
   try {
     return new RegExp(args.literal ? args.pattern.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&') :
       args.pattern, args.ignoreCase ? 'iu' : 'u')
-  } catch (e) {
-    // V8 repeats the entire expression before the parser diagnostic.
-    fail('invalid', 'pattern — ' + (e as Error).message.slice(-256).toWellFormed())
-  }
+  } catch (e) { invalidPattern(e) }
 }
 
 function changed(): never {
@@ -189,10 +178,7 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
     const data = lf && carry.at(-1) === 13 ? carry.subarray(0, -1) : carry
     const text = cut ? '' : data.toString('utf8')
     let hit
-    try { hit = !cut && match.exec(text) } catch (e) {
-      // V8 may defer compilation until the first exec.
-      fail('invalid', 'pattern — ' + (e as Error).message.slice(-256).toWellFormed())
-    }
+    try { hit = !cut && match.exec(text) } catch (e) { invalidPattern(e) }
     if (context || hit) {
       const shown = cut ? '[not searched]' : prefix(data, max)
       const part = { text: shown, clipped: !cut && shown !== text }

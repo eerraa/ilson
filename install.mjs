@@ -2,7 +2,7 @@
 // is a separate operator action, so the old release remains available for rollback.
 import { execFileSync } from 'node:child_process'
 import { constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { installedGuide, serverDocs } from './scripts/doc-links.mjs'
+import { installedGuide, serverDocs, svgFiles } from './scripts/doc-links.mjs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -28,6 +28,9 @@ async function install() {
       if (!lstatSync(path).isFile()) throw new Error('Expected a regular file: ' + file)
       writeFileSync(join(stage, file), installedGuide(readFileSync(path, 'utf8'), manager), { flag: 'wx' })
     }
+    if (!lstatSync(join(source, 'docs/svg')).isDirectory()) throw new Error('Expected SVG documentation')
+    mkdirSync(join(stage, 'docs/svg'))
+    for (const file of svgFiles) copy(join('docs/svg', file))
     mkdirSync(join(stage, 'bin'))
     for (const file of ['bin/launcher.exe', 'bin/logon.exe']) copy(file)
     for (const dir of ['src', 'src/worker']) {
@@ -45,7 +48,7 @@ async function install() {
     execFileSync(process.execPath, [npm, 'ci', '--offline', '--omit=dev', '--ignore-scripts',
       '--no-audit', '--no-fund', '--no-update-notifier', '--logs-max=0'], { cwd: stage, windowsHide: true })
     execFileSync(process.execPath, ['--input-type=module', '-e', [
-      "import './src/cli.ts'", "import './src/router.ts'", "import './src/worker/code.ts'", "import './src/catalog.ts'",
+      "import './src/cli.ts'", "import './src/effort.ts'", "import './src/pi.ts'", "import './src/pi-ilson.ts'", "import './src/router.ts'", "import './src/worker/code.ts'", "import './src/catalog.ts'",
       "import './src/worker/catalog-lookup.ts'", "import './src/activity.ts'", "import './src/grant-management.ts'",
       "import './src/connection-management.ts'", "import './src/catalog-management.ts'", "import './src/catalog-wizard.ts'",
       "import '@modelcontextprotocol/client/stdio'", "import '@modelcontextprotocol/client/validators/ajv'", "import 'sharp'",

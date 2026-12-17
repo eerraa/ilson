@@ -23,7 +23,7 @@ test('compact pc_exec schema and both validators require exactly one complete pa
   const declaration = renderToolSignature({ name: 'pc_exec', inputSchema: schema })
   for (const field of Object.keys(schema.properties)) assert.match(declaration, new RegExp('\\b' + field + '\\??: '))
   assert.deepEqual(Object.keys(schema.properties).sort(),
-    ['agent', 'args', 'cwd', 'op', 'program', 'script', 'shell', 'timeoutSeconds', 'waitSeconds'])
+    ['agent', 'args', 'cwd', 'op', 'produces', 'program', 'script', 'shell', 'timeoutSeconds', 'track', 'waitSeconds'])
   const api = (await a.ok('pc_code', { script: 'return await api("pc_exec")' })).value
   assert.match(api, /script: string.*shell: "powershell" \| "bash".*} \| \{.*program: string.*args: string\[\]/)
   assert.match(api, /Cap defaults to 100/)

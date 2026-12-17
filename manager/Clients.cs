@@ -25,7 +25,12 @@ internal sealed record Settings(string Node, string Ilson)
     }
 }
 
-internal record Router(bool Live, bool Paused, bool Enrolling, int Workers, DateTimeOffset? StartedAt, string Setup, int? Port)
+// Harness: the saved server-wide self-verification prompt setting, or null when the CLI does not report it.
+// It is what the CLI saved, not proof that the running server serves the prompt.
+// HarnessServed: for a live server only, whether that run confirmed it serves the prompt. False can also mean a server
+// from before the confirmation, so it is "not confirmed", never "unsupported". Null means stopped or not reported.
+internal record Router(bool Live, bool Paused, bool Enrolling, int Workers, DateTimeOffset? StartedAt, string Setup, int? Port,
+    bool? Harness = null, bool? HarnessServed = null)
 {
     public bool CanStart => Setup == "ready";
     public string Started => StartedAt is { } at ? Ui.Stamp(at) : "—";
@@ -125,12 +130,18 @@ internal sealed class Clients(Settings config)
     private static OperatorError Uninitialized() => Fail("uninitialized", "일손 홈이 아직 초기화되지 않았습니다. 서버 화면에서 공개 주소를 설정하고 서버를 시작한 뒤 다시 시도하세요.",
         "This Ilson home is not set up yet. Set the public address and start the server on the Server screen, then try again.");
     private string Cli => Path.Combine(config.Ilson, "src", "cli.ts");
+
+    private async Task<(JsonElement Json, string Status)> Management(string script, string step, object request)
+    {
+        var json = JsonSerializer.Deserialize<JsonElement>(await Run(
+            Path.Combine(config.Ilson, "src", script), [step], JsonSerializer.Serialize(request)));
+        return (json, Text(json, "status"));
+    }
+
     public async Task<JsonElement> Connection(string step, object request)
     {
         if (step is not ("inspect" or "preview" or "apply")) throw new ArgumentException();
-        var json = JsonSerializer.Deserialize<JsonElement>(await Run(
-            Path.Combine(config.Ilson, "src", "connection-management.ts"), [step], JsonSerializer.Serialize(request)));
-        var status = Text(json, "status");
+        var (json, status) = await Management("connection-management.ts", step, request);
         return status switch {
             "ok" => json,
             "uninitialized" => throw Uninitialized(),
@@ -177,9 +188,7 @@ internal sealed class Clients(Settings config)
     public async Task<JsonElement> ManageGrant(string step, object request)
     {
         if (step is not ("preview" or "apply" or "inspect")) throw new ArgumentException();
-        var json = JsonSerializer.Deserialize<JsonElement>(await Run(
-            Path.Combine(config.Ilson, "src", "grant-management.ts"), [step], JsonSerializer.Serialize(request)));
-        var status = Text(json, "status");
+        var (json, status) = await Management("grant-management.ts", step, request);
         return status switch {
             "ok" => json,
             "uninitialized" => throw Uninitialized(),
@@ -210,9 +219,7 @@ internal sealed class Clients(Settings config)
     public async Task<JsonElement> ManageCatalog(string step, object request)
     {
         if (step is not ("preview" or "apply")) throw new ArgumentException();
-        var json = JsonSerializer.Deserialize<JsonElement>(await Run(
-            Path.Combine(config.Ilson, "src", "catalog-management.ts"), [step], JsonSerializer.Serialize(request)));
-        var status = Text(json, "status");
+        var (json, status) = await Management("catalog-management.ts", step, request);
         return status switch {
             "ok" => json,
             "uninitialized" => throw Uninitialized(),
@@ -262,9 +269,7 @@ internal sealed class Clients(Settings config)
     {
         if (step is not ("discover" or "review" or "check" or "skills-list" or "skills-review" or "skills-check"))
             throw new ArgumentException();
-        var json = JsonSerializer.Deserialize<JsonElement>(await Run(
-            Path.Combine(config.Ilson, "src", "catalog-wizard.ts"), [step], JsonSerializer.Serialize(request)));
-        var status = Text(json, "status");
+        var (json, status) = await Management("catalog-wizard.ts", step, request);
         return status switch {
             "ok" => json,
             "uninitialized" => throw Uninitialized(),
@@ -330,8 +335,25 @@ internal sealed class Clients(Settings config)
         return new(live, json.GetProperty("stopped").GetBoolean(), json.GetProperty("enrolling").GetBoolean(),
             live ? r.GetProperty("workers").GetInt32() : 0,
             live ? DateTimeOffset.FromUnixTimeMilliseconds(r.GetProperty("started").GetInt64()) : null,
-            Text(setup, "state"), setup.TryGetProperty("port", out var port) ? port.GetInt32() : null);
+            Text(setup, "state"), setup.TryGetProperty("port", out var port) ? port.GetInt32() : null, HarnessSetting(json),
+            HarnessServed(json, live));
     }
+
+    // Older CLIs may omit these fields. A missing or non-boolean value means unknown.
+    private static bool? BooleanField(JsonElement json, string field) =>
+        json.ValueKind == JsonValueKind.Object && json.TryGetProperty(field, out var value) &&
+            (value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False) ? value.GetBoolean() : null;
+
+    // A saved setting is independent of confirmation from a live server.
+    internal static bool? HarnessServed(JsonElement json, bool live) => live ? BooleanField(json, "harnessSupported") : null;
+    internal static bool? HarnessSetting(JsonElement json) => BooleanField(json, "harnessEnabled");
+
+    // Saves the server-wide setting and returns what the CLI says is saved now. Access, tools and tasks do not change.
+    public async Task<bool> Harness(bool enabled) =>
+        HarnessSetting(JsonSerializer.Deserialize<JsonElement>(await Run(Cli, ["harness", enabled ? "on" : "off", "--json"]))) ??
+            throw HarnessUnconfirmed();
+    internal static OperatorError HarnessUnconfirmed() => new("자체 검증 프롬프트 설정이 요청대로 저장됐는지 확인하지 못했습니다.",
+        "Could not confirm that the self-verification prompt setting was saved as requested.");
 
     public async Task Control(string action)
     {

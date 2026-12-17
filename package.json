@@ -1,6 +1,6 @@
 {
   "name": "ilson",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "Lets cloud agents work in a folder on a Windows PC through an MCP connector: files, search, commands.",
   "type": "module",
@@ -13,7 +13,9 @@
     "build:launcher": "node scripts/build-launcher.mjs"
   },
   "dependencies": {
+    "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-codemode": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",

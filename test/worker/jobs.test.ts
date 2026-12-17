@@ -9,7 +9,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Jobs } from '../../src/worker/jobs.ts'
 import { Journal } from '../../src/worker/journal.ts'
-import { Call, schemas } from '../../src/worker/protocol.ts'
+import { Call, hash, schemas } from '../../src/worker/protocol.ts'
 import { fixture, launcher, limits, node, shells } from './fixture.ts'
 
 const loop = 'setInterval(()=>{},1000)'
@@ -72,7 +72,7 @@ test('one reservation joins simultaneous attempts and survives restart without r
 test('lost worker leaves an unknown job and startup clears its marker', async t => {
   const { start, root, stateDir } = fixture(t)
   const w = await start({ commands: 'all' })
-  const args = { ...node('lost', mark + ';' + loop), waitSeconds: 0 }
+  const args = { ...node('lost1234', mark + ';' + loop), waitSeconds: 0 }
   const { job } = await w.ok('pc_exec', args)
   await until(() => existsSync(join(root, 'mark')))
   await w.stop()
@@ -81,8 +81,13 @@ test('lost worker leaves an unknown job and startup clears its marker', async t 
   const next = await start({ commands: 'all' })
   assert.equal(existsSync(marker), false)
   for (let i = 0; i < 2; i++) assert.equal((await next.error('pc_exec', args, 'unknown_outcome')).job, job)
-  assert.equal((await next.ok('pc_job', { op: 'lost' })).status, 'unknown')
+  assert.equal((await next.ok('pc_job', { op: 'lost1234' })).status, 'unknown')
   assert.equal(readFileSync(join(root, 'mark'), 'utf8'), 'x')
+  await next.stop()
+  const small = await start({ commands: 'all', limits: { ...limits, answerBytes: 128 } })
+  assert.equal((await small.ok('pc_job', {})).jobs[0].job, job)
+  assert.equal((await small.ok('pc_job', { review: true })).review[0].job, job)
+  assert.equal((await small.ok('pc_job', { job })).interrupted, true)
 })
 
 test('a write lost at its permit stays unknown in a new incarnation', async t => {
@@ -261,6 +266,35 @@ test('file-only and direct-program workers skip both probes, then each first she
     }
   })
 
+test('unresolved notices respect review access and leave room for the output handle', async t => {
+  const { configuration, start } = fixture(t)
+  const checkEdit = (journal: Journal, status: string) => {
+    const { review } = new Jobs(configuration(), journal).review(undefined, new Call(1, Date.now() + 5000))
+    const expected = { op: 'lost', path: 'file', status }
+    assert.deepEqual(journal.edits(256).edits, [expected])
+    assert.deepEqual(review, [{ ...expected, current: 'unknown' }])
+  }
+  const old = new Journal(configuration())
+  try {
+    old.reserve('lost', 'edit', undefined, undefined, undefined, 'file')
+    checkEdit(old, 'pending')
+    assert.equal(old.unresolved(true, true), false)
+    old.saveStore('', '{}')
+  } finally { old.db.close() }
+  const next = new Journal(configuration())
+  try {
+    checkEdit(next, 'unknown')
+    assert.equal(next.unresolved(false, false), false)
+    assert.equal(next.unresolved(false, true), false)
+    assert.equal(next.unresolved(true, false), true)
+  } finally { next.db.close() }
+  const w = await start({ limits: { ...limits, answerBytes: 160 } })
+  const reply = await w.ok('pc_code', { script: 'return "x".repeat(1000)' })
+  assert.deepEqual(reply.recovery, { restarted: true, unresolved: true })
+  assert.ok(reply.scriptOutput)
+  assert.ok(Buffer.byteLength(JSON.stringify({ calls: [], ...reply })) <= 160)
+})
+
 test('an expired shell probe cannot reserve an op and unavailable probes are cached', async t => {
   const { configuration } = fixture(t)
   const config = configuration({ commands: 'all', shells: { powershell: null, bash: process.execPath } })
@@ -296,6 +330,55 @@ for (const shell of ['powershell', 'bash'] as const) {
     assert.equal(result.code, 0)
   })
 }
+
+test('PowerShell runs with text output while its op keeps the earlier fingerprint', async t => {
+  const { configuration, root } = fixture(t)
+  const program = 'C:\\pwsh.exe'
+  const config = configuration({ commands: 'all', shells: { powershell: program, bash: null } })
+  const journal = new Journal(config)
+  try {
+    const jobs = new Jobs(config, journal)
+    const script = 'Write-Output "안녕"'
+    const plan = jobs.prepare(schemas.pc_exec.parse({ op: 'ps', shell: 'powershell', script }))
+    const encoded = Buffer.from('[Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false);\n' +
+      script, 'utf16le').toString('base64')
+    const earlier = ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]
+    assert.deepEqual(plan.argv, ['-NoLogo', '-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', encoded])
+    assert.equal(plan.fingerprint, hash(JSON.stringify(['pc_exec', root, '.', 'powershell', undefined, program, earlier, config.limits.maxRunSeconds])))
+    const direct = jobs.prepare(schemas.pc_exec.parse({ op: 'direct', program: 'tool', args: ['-OutputFormat'] }))
+    assert.deepEqual(direct.argv, ['-OutputFormat'])
+  } finally { journal.db.close() }
+})
+
+test('PowerShell 7 errors arrive as plain text with exit codes, stdout and UTF-8 intact', { skip: !shells.powershell }, async t => {
+  const { start } = fixture(t)
+  const w = await start({ commands: 'all', shells })
+  for (const [op, script, code, out, err] of [
+    ['missing', 'Get-Item "없는-파일-ilson"; exit 3', 3, null, /Get-Item:[\s\S]*없는-파일-ilson/],
+    ['nonfatal', 'Write-Error "오류 😀"; Write-Output "after 안녕"', 0, /after 안녕/, /Write-Error:[\s\S]*오류 😀/],
+    ['thrown', 'throw "던짐 한"', 1, null, /던짐 한/],
+    ['clean', 'Write-Output "안녕 😀"; exit 0', 0, /^안녕 😀\r?\n$/, null],
+  ] as const) {
+    const r = await w.ok('pc_exec', { op, shell: 'powershell', script })
+    assert.equal(r.code, code, JSON.stringify(r))
+    assert.doesNotMatch(r.output, /CLIXML|<Objs|_x000D_|_x001B_/)
+    if (out) assert.match(r.output, out)
+    if (err) assert.match(r.output, err)
+  }
+})
+
+const legacyPowerShell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+test('Windows PowerShell 5.1 keeps exit codes and UTF-8 output', { skip: !existsSync(legacyPowerShell) }, async t => {
+  const { start } = fixture(t)
+  const w = await start({ commands: 'all', shells: { powershell: legacyPowerShell, bash: null } })
+  const ok = await w.ok('pc_exec', { op: 'ok', shell: 'powershell', script: 'Write-Output "안녕 😀"' })
+  assert.match(ok.shellVersion, /^5\.1\b/)
+  assert.equal(ok.code, 0)
+  assert.match(ok.output, /안녕 😀/)
+  const failed = await w.ok('pc_exec', { op: 'failed', shell: 'powershell', script: 'throw "던짐 한"' })
+  assert.equal(failed.code, 1)
+  assert.match(failed.output, /던짐 한/)
+})
 
 test('bounded output pages and oldest-first removal leave job status', async t => {
   const { start } = fixture(t)
@@ -579,7 +662,14 @@ test('a killed launcher without a start marker has unknown status', async t => {
   const marker = join(stateDir, job + '.started')
   await until(() => existsSync(marker))
   unlinkSync(marker)
-  assert.equal((await w.ok('pc_job', { job, cancel: true, waitSeconds: 2 })).status, 'unknown')
+  const ambiguous = await w.ok('pc_job', { job, cancel: true, waitSeconds: 2 })
+  assert.equal(ambiguous.status, 'unknown')
+  assert.equal(ambiguous.interrupted, undefined)
+  await w.stop()
+  const next = await start({ commands: 'all' })
+  const prior = await next.ok('pc_job', { job })
+  assert.equal(prior.status, 'unknown')
+  assert.equal(prior.interrupted, undefined)
 })
 
 // pi packages/coding-agent/test/windows-shell-config.test.ts, through our real launcher.

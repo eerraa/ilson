@@ -51,7 +51,7 @@ function declaration(name: string, entry: CatalogEntry): DiscoveryTool {
   }
 }
 
-export function buildCatalog(core: DiscoveryTool[], entries: CatalogEntry[], instructions: string) {
+export function buildCatalog(core: (DiscoveryTool & { overviewInput?: Schema })[], entries: CatalogEntry[], instructions: string) {
   const tools = [...core]
   const namespaces: DiscoveryNamespace[] = [{
     name: 'ilson', description: 'Files, search, changes and jobs on the assigned PC.', instructions,
@@ -93,7 +93,7 @@ export function buildCatalog(core: DiscoveryTool[], entries: CatalogEntry[], ins
   function overview() {
     const brief = core.map(tool => ({
       ...tool, description: tool.description?.split('\n', 1)[0],
-      inputSchema: tool.inputSchema && JSON.parse(JSON.stringify(tool.inputSchema,
+      inputSchema: tool.inputSchema && JSON.parse(JSON.stringify(tool.overviewInput ?? tool.inputSchema,
         (key, value) => key === 'description' ? undefined : value)),
     }))
     const signatures = discover({ tools: brief, namespaces: namespaces.slice(0, 1) }, 'api', brief.map(t => t.name)) as string

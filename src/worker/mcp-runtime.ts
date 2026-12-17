@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Client, Tool } from '@modelcontextprotocol/client'
 import type { CatalogEntry, FixedTool, McpSource as StdioSource, HttpSource, ServerSource as McpSource } from './catalog-types.ts'
-import { hash } from './protocol.ts'
+import { hash, size } from './protocol.ts'
 import { fitPngs, pngBlocks, type Png } from './images.ts'
 import { stageAssets } from './catalog-assets.ts'
 
@@ -20,7 +20,9 @@ class McpError extends Error {
 }
 const limit = 1024 * 1024
 function checkSize(value: unknown) {
-  if (Buffer.byteLength(JSON.stringify(value)) > limit) throw new McpError('MCP data too large', 'too_large')
+  const bytes = size(value)
+  if (bytes > limit) throw new McpError('MCP data too large', 'too_large')
+  return bytes
 }
 
 const toolName = (item: string | FixedTool) => typeof item === 'string' ? item : item.name
@@ -57,7 +59,7 @@ async function listTools(client: Client, signal: AbortSignal) {
   let cursor: string | undefined, remaining = limit
   do {
     const page = await client.request({ method: 'tools/list', params: { cursor } }, { signal })
-    remaining -= Buffer.byteLength(JSON.stringify(page))
+    remaining -= size(page)
     if (remaining < 0) throw new McpError('MCP data too large')
     tools.push(...page.tools)
     cursor = page.nextCursor
@@ -102,7 +104,7 @@ async function connect(source: McpSource, signal: AbortSignal, home?: string) {
   const transport = 'http' in source
     ? await (await import('./mcp-http.ts')).httpTransport(source.http, signal)
     : await stdio(source, home)
-  const client = new Client({ name: 'ilson', version: '0.0.4' })
+  const client = new Client({ name: 'ilson', version: '0.0.5' })
   try {
     signal.throwIfAborted()
     await client.connect(transport, { signal })
@@ -171,14 +173,24 @@ function select(source: McpSource, tools: Tool[], name: string) {
   return { tool, entry }
 }
 
+// Discovery and direct calls must independently resolve the same approved tool.
+function approvedTool(source: McpSource, entry: CatalogEntry) {
+  const spec = source.tools.find(item => toolName(item) === entry.name)
+  if (!spec || entry.namespace !== source.namespace) throw new McpError('MCP tool not allowed')
+  return spec
+}
+
+function allowsPng(source: McpSource, spec: string | FixedTool) {
+  return source.png && (typeof spec === 'string' || !spec.resultSha256)
+}
+
 // Keep the server's original declaration in the approved file for drift checks.
 // Only its narrowed form goes to Pi. The bridge enforces the same restriction
 // even for callers using the registered program directly.
 export function publicEntry(source: McpSource, entry: CatalogEntry): CatalogEntry {
-  const spec = source.tools.find(item => toolName(item) === entry.name)
-  if (!spec || entry.namespace !== source.namespace) throw new McpError('MCP tool not allowed')
+  const spec = approvedTool(source, entry)
   if (source.reuse) entry = { ...entry, reuse: true }
-  if (source.png && !(typeof spec !== 'string' && spec.resultSha256)) entry = { ...entry, png: true }
+  if (allowsPng(source, spec)) entry = { ...entry, png: true }
   if (typeof spec === 'string') return entry
   const properties = Object.fromEntries(Object.entries(spec.input).map(([key, value]) =>
     [key, { type: typeof value, enum: [value] }]))
@@ -217,8 +229,7 @@ export async function selectMcpTools(source: McpSource, tools: Tool[]) {
 
 export async function callMcp(source: McpSource, entry: CatalogEntry, input: Record<string, unknown>,
                               slot?: ServerSlot, images?: Png[], binding?: string): Promise<unknown> {
-  const spec = source.tools.find(item => toolName(item) === entry.name)
-  if (!spec || entry.namespace !== source.namespace) throw new McpError('MCP tool not allowed')
+  const spec = approvedTool(source, entry)
   if (typeof spec !== 'string' && !isDeepStrictEqual(input, spec.input)) {
     throw new McpError('Expected the approved MCP arguments', 'invalid')
   }
@@ -233,20 +244,20 @@ export async function callMcp(source: McpSource, entry: CatalogEntry, input: Rec
     const texts: string[] = []
     for (const block of reply.content) {
       if (block.type === 'text') texts.push(block.text)
-      else if (block.type !== 'image' || !source.png || !images || (typeof spec !== 'string' && spec.resultSha256)) {
+      else if (block.type !== 'image' || !images || !allowsPng(source, spec)) {
         throw new McpError('Unsupported MCP content', 'unsupported')
       }
     }
     const pngs = pngBlocks(reply.content, source.pngMaxEdge ? 16 * limit : limit)
     if (!texts.length && !pngs.length && reply.structuredContent === undefined) throw new McpError('Empty MCP response')
     const result = reply.structuredContent === undefined ? (texts.length ? texts.join('\n') : null) : reply.structuredContent
-    checkSize(result)
+    const resultBytes = checkSize(result)
     if (typeof spec !== 'string' && spec.resultSha256 && hash(JSON.stringify(result)) !== spec.resultSha256) {
       throw new McpError('MCP result changed', 'changed')
     }
     if (pngs.length) {
       if (source.pngMaxEdge) {
-        await fitPngs(pngs, source.pngMaxEdge, limit - Buffer.byteLength(JSON.stringify(result)) - 1024)
+        await fitPngs(pngs, source.pngMaxEdge, limit - resultBytes - 1024)
         signal.throwIfAborted()
       }
       checkSize({ value: result, images: pngs })

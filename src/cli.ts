@@ -1,4 +1,3 @@
-import { grantStop } from './grant-stop.ts'
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -8,14 +7,37 @@ import { parseArgs } from 'node:util'
 import { agentPattern, allowed, binding, ceilingFolder, checkedPath, expired, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
 import { config, displayCode, enrolling, enrollment, hash, openDatabase, routerStatus, stopped, sweep, transaction } from './state.ts'
 import type { Ceiling } from './state.ts'
+import { composeHarness } from './effort.ts'
+import { harnessEnabled, harnessProfile, harnessRevision, harnessServed, setHarness } from './harness.ts'
+import { readJsonInput } from './management-input.ts'
 import { engineLog } from './log.ts'
 import { inventory } from './inventory.ts'
 import { catalogLabel, isCatalogProgram } from './worker/catalog-program.ts'
 import { logon } from './logon.ts'
 import { observe, runEngine, shutdown, up } from './supervisor.ts'
+import { grantStop } from './grant-stop.ts'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
+}
+
+function checkCommands(commands: unknown, write: boolean): asserts commands is Ceiling['commands'] {
+  check(commands === 'none' || commands === 'named' || commands === 'all', 'Unknown commands setting')
+  check(commands !== 'all' || write, '--commands all requires --write')
+}
+
+function liveConnection(db: DatabaseSync, key: string) {
+  const rows = db.prepare('SELECT id,ceiling FROM connections WHERE (id=? OR label=?) AND activated AND NOT revoked')
+    .all(key, key)
+  check(rows.length === 1, 'Expected one live, activated connection')
+  return rows[0]!
+}
+
+function pendingClient(db: DatabaseSync, codeHash: string, time: number) {
+  const row = db.prepare("SELECT client FROM attempts WHERE display_hash=? AND status='pending' AND expires>?")
+    .get(codeHash, time)
+  check(row, 'No open attempt with that code')
+  return row.client!
 }
 
 function policy(db: DatabaseSync, args: string[], now: () => number, installation: string, update = false) {
@@ -26,28 +48,22 @@ function policy(db: DatabaseSync, args: string[], now: () => number, installatio
   const { label, commands, write = false } = values
   if (update) check(positionals.length === 1 && !values.replace && label === undefined, 'Expected ceiling set <connection>')
   else check(positionals.length === 1 && label?.trim(), 'Expected a code and --label')
-  check(commands === 'none' || commands === 'named' || commands === 'all', 'Unknown commands setting')
-  check(commands !== 'all' || write, '--commands all requires --write')
+  checkCommands(commands, write)
   return transaction(db, () => {
     const time = now()
     sweep(db, time)
     const makeFolders = () => (values.folder ?? []).map(value => ceilingFolder(db, value, installation))
     if (update) {
-      const key = positionals[0]!
-      const rows = db.prepare('SELECT id,ceiling FROM connections WHERE (id=? OR label=?) AND activated AND NOT revoked')
-        .all(key, key)
-      check(rows.length === 1, 'Expected one live, activated connection')
-      const connection = String(rows[0]!.id)
-      const { programs }: Ceiling = JSON.parse(String(rows[0]!.ceiling))
+      const row = liveConnection(db, positionals[0]!)
+      const connection = String(row.id)
+      const { programs }: Ceiling = JSON.parse(String(row.ceiling))
       const ceiling: Ceiling = { folders: makeFolders(), write, commands, programs }
       planCeiling(db, connection, ceiling).commit()
       return 'Ceiling set'
     }
     check(enrolling(db, time), 'No open enrollment window')
     const code = hash(positionals[0]!.toUpperCase())
-    const row = db.prepare("SELECT client FROM attempts WHERE display_hash=? AND status='pending' AND expires>?")
-      .get(code, time)
-    check(row, 'No open attempt with that code')
+    pendingClient(db, code, time)
     // A label names one live connection. Replacing it ends the old one first.
     const old = db.prepare('SELECT id FROM connections WHERE label=? AND NOT revoked').all(label!)
     check(!old.length || values.replace, 'That label is in use. Add --replace to end the old connection.')
@@ -85,18 +101,17 @@ export function planRelabel(db: DatabaseSync, id: string, previous: string, labe
 export function revokeConnection(db: DatabaseSync, id: string) {
   const result = db.prepare('UPDATE connections SET revoked=1 WHERE id=? AND NOT revoked').run(id)
   check(result.changes === 1, 'Unknown or revoked connection')
+  harnessProfile(db, id, 'default')
   db.prepare('DELETE FROM tokens WHERE connection=?').run(id)
 }
 
 // Called inside the owner's transaction after checking the label and canonical folders.
 export function approveConnection(db: DatabaseSync, codeHash: string, label: string, ceiling: Ceiling, time: number) {
   check(enrolling(db, time), 'No open enrollment window')
-  const row = db.prepare("SELECT client FROM attempts WHERE display_hash=? AND status='pending' AND expires>?")
-    .get(codeHash, time)
-  check(row, 'No open attempt with that code')
+  const client = pendingClient(db, codeHash, time)
   const id = randomUUID()
   db.prepare('INSERT INTO connections (id,client,label,ceiling) VALUES (?,?,?,?)')
-    .run(id, row.client!, label, JSON.stringify(ceiling))
+    .run(id, client, label, JSON.stringify(ceiling))
   db.prepare("UPDATE attempts SET status='approved', connection=? WHERE display_hash=?").run(id, codeHash)
   enrollment(db)
   return id
@@ -155,10 +170,8 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
   } })
   check(key && agent && agentPattern.test(agent),
     'Expected a connection and an agent id of 1 to 40 lower-case letters, digits or hyphens')
-  const rows = db.prepare('SELECT id,ceiling FROM connections WHERE (id=? OR label=?) AND activated AND NOT revoked')
-    .all(key, key)
-  check(rows.length === 1, 'Expected one live, activated connection')
-  const connection = String(rows[0]!.id)
+  const live = liveConnection(db, key)
+  const connection = String(live.id)
   if (action === 'end') {
     check(!Object.keys(values).length, 'Expected grant end <connection> <agent>')
     const [row] = grantRows(db, connection, agent)
@@ -190,15 +203,14 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
   check(action === 'add' && folder, 'Expected grant add <connection> <agent> --folder <path>')
   check(!db.prepare('SELECT 1 FROM grants WHERE connection=? AND agent=?').get(connection, agent),
     'Agent id already used in this connection')
-  check(commands === 'none' || commands === 'named' || commands === 'all', 'Unknown commands setting')
-  check(commands !== 'all' || write, '--commands all requires --write')
+  checkCommands(commands, write)
   check(!program.length || commands === 'named', 'Use --program with --commands named')
   check(commands !== 'named' || programs.length, 'Use --program or --catalog with --commands named')
   check(!catalog.length || commands !== 'none', 'Catalogs require named or all commands')
   check(new Set(programs).size === programs.length, 'Duplicate program or catalog')
   const duration = lifetime(values.hours, write, commands)
   const root = checkedPath(db, folder, 'folder', installation)
-  const ceiling: Ceiling = JSON.parse(String(rows[0]!.ceiling))
+  const ceiling: Ceiling = JSON.parse(String(live.ceiling))
   for (const label of catalog) {
     const entry = ceiling.programs.find(p => p.name === 'catalog-' + label)
     check(catalogLabel.test(label) && entry && isCatalogProgram(entry), 'Expected a registered catalog label')
@@ -317,6 +329,7 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
         return 'Revoked'
       })
     case 'grant': return transaction(db, () => planGrant(db, args, installation).commit(now()))
+    // Permanently ends one participant and reports whether the live router confirmed the drain.
     case 'grant-stop': return grantStop(db, args, now)
     case 'grants': {
       check(!args.length || asJson, 'Expected grants [--json]')
@@ -357,21 +370,50 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
     case 'shutdown':
       check(!args.length, 'Expected shutdown')
       return shutdown(db)
-    case 'status':
+    case 'harness': {
+      if (args[0] === 'profile') {
+        check((args.length === 3 || args.length === 4) && args.at(-1) === '--json',
+          'Expected harness profile <connection UUID> [effort|default] --json')
+        const id = args[1]!
+        return transaction(db, () => {
+          check(db.prepare('SELECT 1 FROM connections WHERE id=? AND activated AND NOT revoked').get(id),
+            'Expected a live connection UUID')
+          const profile = harnessProfile(db, id, args.length === 4 ? args[2] : undefined)
+          return JSON.stringify({ connection: id, effort: profile ?? null, harnessEnabled: harnessEnabled(db) })
+        })
+      }
+      const [mode, format] = args
+      check(args.length === 2 && format === '--json' && (mode === 'on' || mode === 'off' || mode === 'status'),
+        'Expected harness on|off|status --json')
+      if (mode !== 'status') setHarness(db, mode === 'on')
+      return JSON.stringify({ harnessEnabled: harnessEnabled(db) })
+    }
+    case 'status': {
       if (args.length === 2 && args[0] === '--manager' && args[1] === '--json') {
         const router = routerStatus(db, now())
-        return JSON.stringify({ setup: startupReadiness(db), stopped: stopped(db), enrolling: enrolling(db, now()),
+        // harnessSupported is reported only for a live router: whether that run serves the guide.
+        return JSON.stringify({ setup: startupReadiness(db), harnessEnabled: harnessEnabled(db),
+          ...router?.live ? { harnessSupported: harnessServed(db, router.boot) } : {}, stopped: stopped(db), enrolling: enrolling(db, now()),
           router: router?.live ? { live: true, workers: router.workers, started: router.started } : { live: false } })
       }
       check(!args.length || asJson, 'Expected status [--json]')
+      const router = routerStatus(db, now())
       return listing({ logon: logon('status', installation, startup), stopped: stopped(db),
-        enrolling: enrolling(db, now()), router: routerStatus(db, now()) ?? { live: false } }, asJson)
-    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grant-stop, grants, inventory, revoke, stop, resume or status')
+        enrolling: enrolling(db, now()), router: router?.live ?
+          { ...router, harnessRevision: harnessRevision(db, router.boot) } : router ?? { live: false } }, asJson)
+    }
+    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, harness, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grant-stop, grants, inventory, revoke, stop, resume or status')
   }
 }
 
 export async function cli([command = '', ...args]: string[], now = Date.now, installation = resolve(import.meta.dirname, '..'),
                           startup?: string) {
+  if (command === 'harness' && args[0] === 'compose') {
+    check(args.length === 2 && args[1] === '--json', 'Expected harness compose --json')
+    const input = await readJsonInput(8192).catch(() => { throw new Error('Invalid harness settings') })
+    const db = openDatabase()
+    try { return JSON.stringify(composeHarness(input, harnessEnabled(db), now())) } finally { db.close() }
+  }
   if (command === 'logon') {
     const [action, flag] = args
     check(action && ['on', 'off', 'status'].includes(action) && (args.length === 1 ||

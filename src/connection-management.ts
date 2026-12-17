@@ -1,13 +1,15 @@
+import { runManagement } from './management-input.ts'
+import { Refused, refuse, withManagement } from './management-state.ts'
 // Local operator only. Approval codes enter via stdin and never appear in the response or argv.
 import { randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { approveConnection, planCeiling, planRelabel, revokeConnection } from './cli.ts'
 import { ceilingFolder } from './grants.ts'
 import { display, inventoryRows } from './inventory.ts'
-import { config, enrollment, hash, homePath, routerStatus, stopped, transaction, type Ceiling } from './state.ts'
+import { config, enrollment, hash, homePath, routerStatus, stopped, type Ceiling } from './state.ts'
 import { connectionTasks } from './task-monitor.ts'
 import { isCatalogProgram } from './worker/catalog-program.ts'
 
@@ -32,8 +34,6 @@ const request = z.discriminatedUnion('action', [
     folders:folderList.min(1), ...limits }),
 ])
 type Input = z.infer<typeof request>
-class Refused extends Error {}
-function refuse(reason: string): never { throw new Refused(reason) }
 
 function settings() {
   const path = join(homePath(), 'config.json')
@@ -167,9 +167,6 @@ function details(db: DatabaseSync, input: Extract<Input, { action:'details' | 'r
 }
 
 function plan(db: DatabaseSync, input: Input, now: () => number) {
-  const version = db.prepare('PRAGMA user_version').get()?.user_version
-  if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) refuse('uninitialized')
-  if (version !== 5) refuse('unavailable')
   const time = now()
   if (input.action === 'details' || input.action === 'revoke' || input.action === 'scope' || input.action === 'relabel')
     return details(db, input, time)
@@ -263,30 +260,10 @@ export function manageConnection(step: string, data: unknown, now = Date.now) {
     const apply = step === 'apply'
     if (input.action === 'inspect' || input.action === 'details' ? step !== 'inspect' :
         (!apply && step !== 'preview') || apply !== !!input.revision) refuse('invalid')
-    const file = join(homePath(), 'state.db')
-    const stat = lstatSync(file, { throwIfNoEntry:false })
-    // A home where the server has never started has no state yet. Never create it from here.
-    if (!stat) refuse('uninitialized')
-    if (!stat.isFile()) refuse('unavailable')
-    const db = new DatabaseSync(file, { readOnly:!apply, timeout:5000 })
-    try {
-      if (apply) return transaction(db, () => plan(db, input, now))
-      db.exec('BEGIN')
-      return plan(db, input, now)
-    } finally { db.close() }
+    return withManagement(apply, 'unavailable', db => plan(db, input, now))
   } catch (e) {
     return { status:e instanceof Refused ? e.message : 'invalid' }
   }
 }
 
-if (import.meta.main) {
-  try {
-    let text = ''
-    process.stdin.setEncoding('utf8')
-    for await (const chunk of process.stdin) {
-      text += chunk
-      if (text.length > 65536) throw new Error()
-    }
-    console.log(JSON.stringify(manageConnection(process.argv[2] ?? '', JSON.parse(text))))
-  } catch { process.exitCode = 1 }
-}
+if (import.meta.main) await runManagement(manageConnection, 65536)

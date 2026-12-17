@@ -3,12 +3,22 @@ import type { ChildProcess } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { once } from 'node:events'
 import { join } from 'node:path'
+import { afterBuild, beforeBuild, compareInputs, inputReceipt, sampleBudget, savedState, trackInputs } from './inputs.ts'
 import { JobLog, outputPage } from './job-log.ts'
 import { CatalogPool, catalogTarget } from './catalog-pool.ts'
 import { walk } from './paths.ts'
 import { fail, failure, hash, send, size } from './protocol.ts'
 import type { Args, Call, Config, Result } from './protocol.ts'
 import type { Journal, Row } from './journal.ts'
+
+// Keep the only recoverable ID when the first row barely exceeds its page.
+// Subsequent rows can move intact to the next page.
+function pageBytes(body: object, entry: Result, first: boolean, room: number) {
+  const bytes = size(body)
+  if (!first || !entry.interrupted || bytes <= room) return bytes
+  delete entry.interrupted
+  return size(body)
+}
 
 type Shell = 'powershell' | 'bash'
 type Live = { child: ChildProcess, done: Promise<void>, log: JobLog, reason?: 'timed_out' | 'cancelled' }
@@ -116,12 +126,15 @@ export class Jobs {
     }
     const seconds = Math.min(args.timeoutSeconds ?? 600, config.limits.maxRunSeconds)
     const fingerprint = hash(JSON.stringify(['pc_exec', config.root, args.cwd.replaceAll('\\', '/'),
-      shell, 'program' in args ? args.program : undefined, program, argv, seconds, ...(env ? [env] : [])]))
+      shell, 'program' in args ? args.program : undefined, program, argv, seconds, ...(env ? [env] : []),
+      ...(args.track ? [{ track: args.track }] : []), ...(args.produces ? [{ produces: args.produces }] : [])]))
     // Fingerprint the original argv as before, never the constant transport wrapper.
     if (shell === 'bash' && 'script' in args) {
       if (args.script.length > 32000) fail('invalid', 'script for Git Bash must fit 32000 UTF-16 units')
       argv = ['--noprofile', '--norc', '-c', bashRunner]
     }
+    // PowerShell 7 otherwise writes redirected errors as CLIXML under -EncodedCommand. 5.1 ignores it.
+    if (shell === 'powershell') argv = [...psFlags, '-OutputFormat', 'Text', ...argv.slice(psFlags.length)]
     return { program, argv, env, shell, seconds, fingerprint, named }
   }
 
@@ -134,6 +147,11 @@ export class Jobs {
       const cwd = walk(config, args.cwd)
       if (!cwd.stat.isDirectory()) fail('refused_path', 'Working folder required')
       call.check()
+      if (args.produces && !args.track) fail('invalid', 'Specify track for build inputs')
+      const inputs = args.track && trackInputs(config, args.track, call, this.journal)
+      const outputs = args.produces && beforeBuild(config, args.produces, call)
+      // Start and non-exited outcomes report the same paths, never pre-build stamps.
+      const unknownOutputs = outputs?.map(({ path }) => ({ path, state: 'unknown' as const }))
       const options = plan.named ? namedOptions(config, plan.env) : []
       const catalog = catalogTarget(config, args)
       const target = catalog?.reusable
@@ -158,6 +176,7 @@ export class Jobs {
           this.journal.finish(args.op, { job, status: 'cancelled' })
           return
         }
+        if (inputs) this.journal.recordStart(args.op, inputs.map(f => ({ ...f, state: 'unknown' })), unknownOutputs)
         if (target) {
           child = await this.catalog.take(target, config.launcher, options, cwd.path, env)
         } else {
@@ -209,7 +228,9 @@ export class Jobs {
           ...facts,
           ...(ran && !live.reason && code !== null && { code }) }
         try {
-          this.journal.finish(args.op, result)
+          const tracked = inputs && result.status === 'exited' ? compareInputs(config, inputs) : undefined
+          const produced = outputs && tracked ? afterBuild(config, outputs) : unknownOutputs
+          this.journal.finish(args.op, result, tracked, produced)
         } catch {
           return // Journal failure has already initiated fatal shutdown.
         }
@@ -266,20 +287,91 @@ export class Jobs {
     this.retained = total
   }
 
+  // A recorded unknown (e.g. an unconfirmed launch) is different from a
+  // reservation whose owner disappeared without recording any outcome.
+  commandState(row: Row, result: Result | undefined) {
+    if (result) return { status: result.status }
+    if (row.incarnation !== this.journal.incarnation) return { status: 'unknown', interrupted: true }
+    return { status: this.live.has(row.job!) || this.pending.has(row.job!) ? 'running' : 'unknown' }
+  }
+
   status(row: Row): Result {
     const result = this.journal.result(row)
     return { ...result, ...this.live.get(row.job!)?.log.facts(),
-      job: row.job!, status: result?.status ??
-      (this.live.has(row.job!) || this.pending.has(row.job!) ? 'running' : 'unknown'),
+      job: row.job!, ...this.commandState(row, result),
       ...(row.shell && { shell: row.shell, shellVersion: row.shellVersion }) }
+  }
+
+  private attachEvidence(entry: Result, row: Row, page?: { remaining: { bytes: number }, cursor: number | null }) {
+    if (!row.tracked) return
+    const inputs = inputReceipt(this.config, JSON.parse(row.tracked), page?.remaining, this.journal)
+    // Review budgets include a null output when no build was declared.
+    const outputs = row.produced
+      ? inputReceipt(this.config, JSON.parse(row.produced), page?.remaining)
+      : page ? null : undefined
+    const full = { ...entry, inputs, outputs }
+    const bytes = page ? size({ review: [full], nextCursor: page.cursor }) : size(full) + 128 // log page
+    const compact = bytes > this.config.limits.answerBytes
+    entry.inputs = compact ? { state: inputs.state, buildWarning: inputs.buildWarning } : inputs
+    if (outputs) entry.outputs = compact ? { state: outputs.state } : outputs
+  }
+
+  // Do not infer overall success from a matching subset. Each command keeps
+  // its own exit status, inputs and outputs. Edits show saved byte equality.
+  review(cursor: number | undefined, call: Call) {
+    const { config, journal } = this
+    const commands = config.commands !== 'none'
+    if (!config.write && !commands) fail('denied', 'Review requires edit or command access')
+    const rows = journal.review(cursor, config.write, commands)
+    const remaining = sampleBudget()
+    const review: Result[] = []
+    let last: number | null = null
+    for (const row of rows) {
+      call.check()
+      if (review.length === 8 || remaining.bytes === 0) return { review, nextCursor: last }
+      const outcome = journal.result(row)
+      // The last page returns null, which takes more bytes than a short ID.
+      const budgetCursor = row.id < 1000 ? null : row.id
+      const entry: Result = { op: row.op }
+      if (row.file_path) {
+        const version = outcome?.version
+        entry.path = row.file_path
+        Object.assign(entry, journal.editState(row.incarnation, version))
+        entry.current = savedState(config, row.file_path, version, remaining)
+      } else {
+        entry.job = row.job
+        Object.assign(entry, this.commandState(row, outcome))
+        if (outcome?.code !== undefined) entry.code = outcome.code
+        this.attachEvidence(entry, row, { remaining, cursor: budgetCursor })
+      }
+      const page = { review: [...review, entry], nextCursor: budgetCursor }
+      const limit = config.limits.answerBytes
+      if (pageBytes(page, entry, !review.length, limit) > limit) {
+        if (!review.length) fail('too_large', 'Query job or edits:true', { job: row.job ?? undefined, nextCursor: row.id })
+        return { review, nextCursor: last }
+      }
+      review.push(entry)
+      last = row.id
+    }
+    return { review, nextCursor: null }
   }
 
   async query(args: Args<'pc_job'>, call: Call) {
     const offset = args.cursor ?? 0
+    const validCursor = Number.isSafeInteger(offset)
+    const pageOnly = validCursor && !args.job && !args.cancel && !args.waitSeconds
+    if (args.review) {
+      if (!pageOnly || args.edits || args.scriptOutput || args.op) fail('invalid', 'Use review with cursor only')
+      return this.review(args.cursor, call)
+    }
+    if (args.edits) {
+      if (!this.config.write) fail('denied', 'Write access required for edit history')
+      if (!pageOnly || args.scriptOutput || (args.op && args.cursor !== undefined))
+        fail('invalid', 'Use edits with cursor or op only')
+      return this.journal.edits(this.config.limits.answerBytes, args.cursor, args.op)
+    }
     if (args.scriptOutput) {
-      if (args.job || args.op || args.cancel || args.waitSeconds || !Number.isSafeInteger(offset)) {
-        fail('invalid', 'Use scriptOutput with cursor only')
-      }
+      if (!pageOnly || args.op) fail('invalid', 'Use scriptOutput with cursor only')
       const scriptOutput = args.scriptOutput
       try { return this.output({ scriptOutput }, offset, scriptOutput + '.script') } catch (e) {
         if (!(e instanceof Error)) throw e
@@ -287,20 +379,25 @@ export class Jobs {
       }
     }
     if (this.config.commands === 'none') fail('denied', 'Commands disabled')
-    if (!Number.isSafeInteger(offset)) fail('invalid', 'cursor must be a nonnegative safe integer')
+    if (!validCursor) fail('invalid', 'cursor must be a nonnegative safe integer')
     if (args.op && args.job) fail('invalid', 'Specify only one of job and op')
     if (!args.job && !args.op) {
       if (args.cancel) fail('invalid', 'Specify job or op')
       const jobs = []
-      let bytes = 50
+      let bytes = size({ jobs: [], nextCursor: null })
       for (const row of this.journal.list(offset)) {
         const { ringBytes, ...status } = this.status(row)
-        const entry = { ...status, op: row.op }
-        bytes += size(entry) + 1
-        if (bytes > this.config.limits.answerBytes || jobs.length === 1000) {
-          if (!jobs.length) fail('too_large', 'Job entry too large')
+        const entry: Result = { ...status, op: row.op }
+        // Reserve space for the actual next offset or null. A small page
+        // must not lose the only operation ID to an optional detail.
+        const cursorBytes = Math.max(0, String(offset + jobs.length + 1).length - 4)
+        const room = this.config.limits.answerBytes - bytes - cursorBytes - Number(jobs.length > 0)
+        const entryBytes = pageBytes(entry, entry, !jobs.length, room)
+        if (entryBytes > room || jobs.length === 1000) {
+          if (!jobs.length) fail('too_large', 'Job entry too large', { job: row.job, nextCursor: offset + 1 })
           return { jobs, nextCursor: offset + jobs.length }
         }
+        bytes += entryBytes + Number(jobs.length > 0)
         jobs.push(entry)
       }
       return { jobs, nextCursor: null }
@@ -326,6 +423,7 @@ export class Jobs {
     const current = this.journal.get('job', row.job)
     if (!current) fail('not_found', 'Unknown job')
     const status = this.status(current)
+    this.attachEvidence(status, current)
     const result: Result = { ...status, ...(args.cancel && { cancellation: status.status === 'running' ? 'requested' : 'ended' }) }
     if (status.status === 'failed_to_start') return result
     // A job result is authoritative even if its optional output cannot be read.

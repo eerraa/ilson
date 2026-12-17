@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { installedManagerDoc, managerDocs } from '../manager/install.mjs'
-import { checkDocs, installedDocs, installedGuide, sourceDocs, serverDocs } from '../scripts/doc-links.mjs'
+import { checkDocs, installedDocs, installedGuide, sourceDocs, serverDocs, svgFiles } from '../scripts/doc-links.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const read = file => readFileSync(join(root, file), 'utf8')
@@ -19,7 +20,8 @@ function folder(t) {
 // The same layout install.mjs --manager produces for the documents.
 function stageGuides(t) {
   const target = folder(t)
-  mkdirSync(join(target, 'docs'))
+  mkdirSync(join(target, 'docs/svg'), { recursive: true })
+  for (const file of svgFiles) copyFileSync(join(root, 'docs/svg', file), join(target, 'docs/svg', file))
   for (const file of serverDocs.flat()) writeFileSync(join(target, file), installedGuide(read(file), true))
   return target
 }
@@ -29,6 +31,19 @@ function install(t) {
   for (const [source, name] of managerDocs) writeFileSync(join(target, name), installedManagerDoc(read('manager/' + source)))
   return target
 }
+
+test('the release gallery ships exactly two original SVGs per engine and condition', () => {
+  const { runs } = JSON.parse(read('docs/svg/results.json'))
+  assert.equal(runs.length, 36)
+  assert.deepEqual(runs.map(r => r.name + '.svg').sort(), svgFiles.slice(1).sort())
+  for (const run of runs) {
+    const file = 'docs/svg/' + run.name + '.svg'
+    assert.equal(createHash('sha256').update(readFileSync(join(root, file))).digest('hex'), run.svgSHA256)
+    assert.equal(run.checks.length, run.renders)
+    assert.ok(run.elapsedMs > 0)
+    for (const guide of serverDocs[0]) assert.ok(read(guide).includes('](' + file + ')'))
+  }
+})
 
 test('every user document has an English and a matching Korean version that link to each other', () => {
   assert.deepEqual(checkDocs(root, sourceDocs), [])
@@ -79,7 +94,8 @@ test('the document check finds broken pairs, links, sections and code', t => {
   change('MANAGER.ko.md', 'node manager/tests/check.mjs --language\n', '')
   change('CATALOG.ko.md', '`--catalog trial`', '`--catalog test`')
   change('MANAGER.md', '## Display language', '### Display language')
-  change('README.ko.md', 'Ilson-0.0.4-windows-x64.zip', 'Ilson-0.0.1-windows-x64.zip')
+  const { version } = JSON.parse(read('package.json'))
+  change('README.ko.md', `Ilson-${version}-windows-x64.zip`, 'Ilson-9.9.9-windows-x64.zip')
   change('CATALOG.md', 'Approved tools and skills', '승인한 tools and skills')
   const problems = checkDocs(target, installedDocs).join('\n')
   for (const expected of [
@@ -93,7 +109,7 @@ test('the document check finds broken pairs, links, sections and code', t => {
 test('the documents name the same release and the installers ship both languages', () => {
   const { version } = JSON.parse(read('package.json'))
   for (const file of ['README.md', 'README.ko.md']) assert.ok(read(file).includes(`Ilson-${version}-windows-x64.zip`), file)
-  for (const name of ['README', 'CATALOG', 'docs/start', 'docs/access', 'docs/agent', 'docs/operations', 'docs/build']) {
+  for (const name of ['README', 'CATALOG', 'docs/start', 'docs/access', 'docs/agent', 'docs/operations', 'docs/build', 'docs/benchmarks']) {
     assert.ok(serverDocs.some(([en, ko]) => en === name + '.md' && ko === name + '.ko.md'))
   }
   for (const [, name] of managerDocs) assert.ok(read('manager/tests/package.mjs').includes(`'${name}'`), name)

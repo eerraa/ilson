@@ -248,6 +248,8 @@ test('simultaneous up calls share readiness and one listening boot', async t => 
   await configure(dir)
   const results = await Promise.allSettled([run('up'), run('up')])
   assert.deepEqual(results.map(r => r.status), ['fulfilled', 'fulfilled'])
+  // up() observes the live router row before the CLI appends its listening event.
+  await until(() => lines().some(r => r.event === 'Listening'))
   assert.equal(lines().filter(r => r.event === 'Listening').length, 1)
 })
 

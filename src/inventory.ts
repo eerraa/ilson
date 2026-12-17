@@ -1,8 +1,7 @@
-import { lstatSync } from 'node:fs'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
+import { Refused, withManagement } from './management-state.ts'
 import { expired, verified, type ClockRow } from './grants.ts'
-import { hash, homePath, type Ceiling } from './state.ts'
+import { hash, type Ceiling } from './state.ts'
 import { isCatalogProgram } from './worker/catalog-program.ts'
 import { redact } from './worker/protocol.ts'
 
@@ -59,19 +58,9 @@ export function inventoryRows(db: DatabaseSync, time: number, only?: string) {
 // Do not initialize an absent database, inspect project folders or open manifests here.
 function readOnly<T>(read: (db: DatabaseSync) => T): T | 'uninitialized' {
   try {
-    const path = join(homePath(), 'state.db')
-    const file = lstatSync(path, { throwIfNoEntry: false })
-    if (!file) return 'uninitialized'
-    if (!file.isFile()) throw new Error()
-    const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 })
-    try {
-      db.exec('BEGIN')
-      const version = db.prepare('PRAGMA user_version').get()?.user_version
-      if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) return 'uninitialized'
-      if (version !== 5) throw new Error()
-      return read(db)
-    } finally { db.close() }
-  } catch {
+    return withManagement(false, 'inactive', read)
+  } catch (error) {
+    if (error instanceof Refused && error.message === 'uninitialized') return 'uninitialized'
     throw new Error('Cannot read ilson inventory')
   }
 }

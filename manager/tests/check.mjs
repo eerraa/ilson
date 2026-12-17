@@ -26,7 +26,7 @@ const startup = join(fixture, 'startup')
 mkdirSync(startup)
 // Exit only the isolated supervisor on demand, including after a tray restart.
 const fault = `
-  import { existsSync, unlinkSync } from 'node:fs'
+  import { existsSync, readFileSync, unlinkSync } from 'node:fs'
   import { join } from 'node:path'
   import { pathToFileURL } from 'node:url'
   if (${firstRun} && (process.env.ILSON_HOME !== ${JSON.stringify(env.ILSON_HOME)} ||
@@ -54,9 +54,25 @@ const fault = `
     throw Error('Unexpected management call')
   if (${mode === '--skills'} && process.argv[1]?.endsWith('catalog-wizard.ts') &&
       !['skills-list','skills-review','skills-check'].includes(process.argv[2])) throw Error('Unexpected wizard step')
+  // --lifecycle signal files: a harness save that fails before anything is written,
+  // a CLI from before the harness setting, which leaves it out of the manager status,
+  // and a live server whose harnessSupported is the file's content (true, false or anything else as given).
+  const harnessSignal = name => ${mode === '--lifecycle'} && process.argv[1] === ${JSON.stringify(join(ilson, 'src','cli.ts'))} &&
+    existsSync(join(process.env.ILSON_HOME, name))
+  if (process.argv[2] === 'harness' && harnessSignal('test-harness-fail')) process.exit(9)
   if (process.argv[1] === ${JSON.stringify(join(ilson, 'src','cli.ts'))} && ['status','logon'].includes(process.argv[2])) {
     const { cli } = await import(pathToFileURL(process.argv[1]))
-    console.log(await cli(process.argv.slice(2), Date.now, ${JSON.stringify(ilson)}, ${JSON.stringify(startup)}))
+    let reply = await cli(process.argv.slice(2), Date.now, ${JSON.stringify(ilson)}, ${JSON.stringify(startup)})
+    if (process.argv[3] === '--manager' && harnessSignal('test-harness-old')) {
+      const { harnessEnabled, ...older } = JSON.parse(reply)
+      reply = JSON.stringify(older)
+    }
+    if (process.argv[3] === '--manager' && harnessSignal('test-harness-live')) {
+      const supported = JSON.parse(readFileSync(join(process.env.ILSON_HOME, 'test-harness-live'), 'utf8'))
+      reply = JSON.stringify({ ...JSON.parse(reply), harnessSupported: supported,
+        router: { live: true, workers: 1, started: Date.now() } })
+    }
+    console.log(reply)
     process.exit(0)
   }
   if (process.argv[1]?.endsWith('supervisor.ts') && process.env.ILSON_HOME === ${JSON.stringify(env.ILSON_HOME)}) {

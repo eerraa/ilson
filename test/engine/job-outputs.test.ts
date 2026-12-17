@@ -76,3 +76,22 @@ test('saved script pages distinguish readable data from output verification fail
   check('pc_job', lost)
   assert.ok(lost.outputError && lost.outputTruncated)
 })
+
+test('job advice skips a requery only for complete final results', async t => {
+  const f = await engine(t)
+  const { tools } = await (await f.connect()).rpc('tools/list', {})
+  for (const name of ['pc_exec', 'pc_job', 'pc_code']) {
+    const text = tools.find((tool: any) => tool.name === name).description
+    // A real trial requeried exited results with full output and more:false.
+    assert.match(text, /No requery for failed_to_start or for more:false with exited \(code present\), timed_out or cancelled\. Otherwise check/)
+    // Everything else still goes through pc_job first, and unknown, nonzero exits and new ops keep their rules.
+    assert.match(text, /returned job id with pc_job before choosing a new op/)
+    assert.match(text, /A start uses the op even on a nonzero exit/)
+    assert.match(text, /Correct with a new op\. Inspect unknown first\./)
+    assert.doesNotMatch(text, /No requery [^.]*(running|unknown)/)
+  }
+  const job = tools.find((tool: any) => tool.name === 'pc_job').description
+  assert.match(job, /Poll while running even if more is false\. After exit read while more\./)
+  assert.match(tools.find((tool: any) => tool.name === 'pc_exec').description, /Missing code is inconclusive/)
+  assert.ok(Buffer.byteLength(JSON.stringify({ tools })) <= 20279)
+})

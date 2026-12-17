@@ -326,14 +326,13 @@ test('ilson discovery benchmark', async t => {
   ]
   const equal = []
   for (const [condition, scenario, first, nameOf, detail] of lookups) {
-    const steps = [], start = rows.length
+    const start = rows.length
     let name = target, s = 0, e = 0, ms = 0, inner = 0
     const step = async (label, source) => {
       const r = await script(granted, source)
       record({ group: 'loopback equal step', scenario: condition + ' ' + scenario + '#' + label, path: scenario, condition,
         roundTrips: 1, innerCalls: r.answer.calls.length, serverStarts: r.starts, executions: r.executions, ms: r.ms }, r.answer, source)
       s += r.starts; e += r.executions; ms += r.ms; inner += r.answer.calls.length
-      steps.push(r.answer)
       return r.answer
     }
     if (first) {
@@ -356,8 +355,9 @@ test('ilson discovery benchmark', async t => {
       assert.ok(correct, condition + ' ' + scenario + ' found ' + name)
       assert.equal(e, 1, scenario + ' must execute the tool exactly once')
     }
+    const steps = rows.slice(start)
     sum('loopback equal task', { scenario: condition + ' ' + scenario, path: scenario, condition, roundTrips: steps.length,
-      innerCalls: inner, serverStarts: s, executions: e, correct, found: name ?? null, ms }, rows.slice(start))
+      innerCalls: inner, serverStarts: s, executions: e, correct, found: name ?? null, ms }, steps)
     equal.push(rows.at(-1))
   }
 

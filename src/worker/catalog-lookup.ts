@@ -7,21 +7,21 @@ import { toCodemodeIdentifier } from '@earendil-works/pi-codemode/names'
 import type { CatalogEntry, Schema } from './catalog-types.ts'
 
 export const LOOKUP_GLOBALS = ['findTools', 'listGroups'] as const
-export type LookupGlobal = (typeof LOOKUP_GLOBALS)[number]
+type LookupGlobal = (typeof LOOKUP_GLOBALS)[number]
 
 // Hard caps. A result never exceeds answerChars of JSON, whatever the catalog holds.
 export const lookupLimits = {
   findDefault: 5, findMax: 20, groupsDefault: 20, groupsMax: 50,
-  queryChars: 200, hintChars: 160, sentenceChars: 100, summaryChars: 80, fields: 6, argsChars: 110, answerChars: 6000,
+  queryChars: 200, hintChars: 160, sentenceChars: 100, summaryChars: 80, fields: 8, argsChars: 110, answerChars: 6000,
 } as const
 
 // Hint notation: "a" required, "a?" optional, "a:enum" or "a:const" a constrained value that is not shown,
 // "(a, b | c)" one of the alternatives, "…" more fields, and this marker when the shape needs api(name).
-export const hintDetail = 'check api(name)'
+const hintDetail = 'check api(name)'
 const session = 'expectedSession? from result.session'
 
-export type ToolHint = { name: string, hint: string }
-export type GroupPage = { total: number, groups: { name: string, summary: string, tools: number }[], next?: number }
+type ToolHint = { name: string, hint: string }
+type GroupPage = { total: number, groups: { name: string, summary: string, tools: number }[], next?: number }
 type Catalog = DiscoveryCatalog & { routes: ReadonlyMap<string, CatalogEntry> }
 
 const core = 'ilson'

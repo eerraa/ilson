@@ -44,13 +44,15 @@ const path = text.describe('Relative path. Use "." for root.')
 const cursor = name.optional().describe('Previous nextCursor for this query.')
 const search = { path: path.default('.').describe('File or folder to search. The default is the assigned folder.'), cursor }
 const glob = 'Case-insensitive file glob relative to path. Use / or backslash.'
-const change = op.describe('Unique change id, 1–256 UTF-16 units. Repeat unchanged with the same arguments after a lost reply.')
+const change = op.describe('Unique ID, 1–256 UTF-16 units. Retry unchanged.')
 const base = name.describe('File version returned by pc_read for the original bytes.')
 const waitSeconds = z.number().nonnegative()
 const exec = { op: change,
-  cwd: text.default('.').describe('Relative working directory. Named programs require the default root folder.'),
-  timeoutSeconds: z.number().positive().optional().describe('Maximum runtime in seconds, default 600, capped by configuration.'),
-  waitSeconds: waitSeconds.default(30).describe('Wait for completion in seconds. Cap defaults to 100. Zero waits for submission.') }
+  cwd: text.default('.').describe('Relative folder.'),
+  timeoutSeconds: z.number().positive().optional().describe('Runtime cap, default 600 s.'),
+  waitSeconds: waitSeconds.default(30).describe('Wait seconds. Cap defaults to 100.'),
+  track: z.array(name).min(1).max(16).optional().describe('Root-relative inputs, 16 MiB.'),
+  produces: z.array(name).min(1).max(16).optional().describe('Build outputs with track.') }
 
 export const schemas = {
   pc_code: z.strictObject({ script: name.describe('Body of an async JavaScript function. Use await for tools and return a JSON value.') }),
@@ -70,49 +72,52 @@ export const schemas = {
     base: name.optional().describe('Version from pc_read. Required for replace and append. Omit for create.'),
     content: text.describe('UTF-8 text without NUL. The whole encoded request must fit in 1 MiB.') }),
   pc_edit: z.strictObject({ path, op: change, base,
+    check: z.boolean().optional().describe('Validate only. No writes or op reservation.'),
     exact: z.boolean().default(false).describe('Match and insert verbatim, including BOM and line endings.'),
     all: z.boolean().default(false).describe('Replace every match of each target. Otherwise each must occur exactly once.'),
     edits: z.array(z.strictObject({ old: text.refine(s => s.length > 0, 'Empty target, 0 usable matches. Copy nonempty original text').describe('Nonempty original text.'),
       new: text.describe('Replacement text. Use an empty string to delete the match.') }))
       .min(1).max(1000).describe('One to 1,000 non-overlapping replacements against the original version.') }),
   pc_exec: z.union([
-    z.strictObject({ ...exec, script: text.describe('Script text for the chosen shell. Omit program and args.'),
-      shell: z.enum(['powershell', 'bash']).describe('Run the script in PowerShell or Git Bash.') }),
-    z.strictObject({ ...exec, program: name.describe('Approved name or executable to run directly. Omit script and shell.'),
-      args: z.array(text).describe('Arguments after any fixed arguments. Use [] for none.') }),
+    z.strictObject({ ...exec, script: text.describe('Shell script.'),
+      shell: z.enum(['powershell', 'bash']).describe('Script shell.') }),
+    z.strictObject({ ...exec, program: name.describe('Approved name or executable.'),
+      args: z.array(text).describe('Extra arguments or [].') }),
   ]),
   pc_job: z.strictObject({
+    review: z.boolean().optional().describe('Recheck recent edits and tracked jobs.'),
+    edits: z.boolean().optional().describe('Saved edits by cursor or op. Write access required.'),
     scriptOutput: z.uuid().optional().describe('Full pc_code output handle. Use only with cursor. Available even without commands.'),
     job: name.optional().describe('Job id from pc_exec. Omit both selectors to list jobs.'),
     op: op.optional().describe('Original pc_exec operation id to look up instead of job.'),
-    cancel: z.boolean().default(false).describe('Request termination of one job and its descendants. Use one selector. Call pc_job again to check status.'),
+    cancel: z.boolean().default(false).describe('Stop one job and descendants. Recheck status.'),
     cursor: z.union([z.int().nonnegative('Use a nonnegative integer'), z.string().regex(/^\d+$/).transform(Number)]).optional()
-      .describe('List offset or output byte offset from nextCursor. Starts at zero. Output offsets past the end return an empty page at the end.'),
+      .describe('Pass nextCursor unchanged. Omit on first page.'),
     waitSeconds: waitSeconds.default(0).describe('Seconds to wait for a selected job. Default 0. Cap defaults to 100.') }),
 }
 export type Args<K extends keyof typeof schemas> = z.infer<typeof schemas[K]>
 export const codes = ['withheld', 'denied', 'busy', 'changed', 'in_use', 'not_found', 'exists',
   'refused_path', 'too_large', 'not_text', 'invalid', 'unknown_outcome', 'deadline', 'unsupported',
   'script_error', 'memory_limit', 'call_limit', 'worker_lost'] as const
-export type Code = typeof codes[number]
 // Inner calls resolve with { error } on failure. Only the outer script can carry partial output.
 export const toolFailure = z.strictObject({
   code: z.enum(codes), message: z.string(), version: z.string().optional(), totalLines: positive.optional(),
-  job: z.string().optional(), createdFolders: z.array(z.string()).optional(), omittedFolders: z.int().nonnegative().optional(),
+  nextCursor: positive.optional(), job: z.string().optional(), createdFolders: z.array(z.string()).optional(), omittedFolders: z.int().nonnegative().optional(),
 }).meta({ title: 'ToolFailure' })
 export type Failure = z.infer<typeof toolFailure> & { partial?: Result, line?: number | null }
-export type Receipt = { tool: string, op?: string, code: string, durationMs: number }
+export type Receipt = { tool: string, op?: string, code: string, durationMs: number,
+  command?: { status: string, exitCode?: number, interrupted?: true } }
 export type Result = Record<string, unknown>
 export type Outcome = { ok: true, result: Result, images?: Png[] } | { ok: false, error: Failure }
 
-export function fail(code: Code, message: string, details = {}): never {
+export function fail(code: typeof codes[number], message: string, details = {}): never {
   throw { code, message, ...details }
 }
 // Keep field names at the front even for a tiny configured answer or a long parser diagnostic.
 export function fitFailure(error: Failure, max: number): Failure {
   if (size({ error }) <= max) return error
   if (error.code === 'changed' && error.version) return { code: 'changed', message: 'Read again', version: error.version }
-  const fitted: Failure = { code: error.code, message: '', job: error.job, createdFolders: error.createdFolders }
+  const fitted: Failure = { code: error.code, message: '', job: error.job, nextCursor: error.nextCursor, createdFolders: error.createdFolders }
   if (error.createdFolders && size({ error: fitted }) > max) {
     // Keep whole paths. A single long name can exceed even an empty envelope.
     fitted.createdFolders = []
@@ -169,6 +174,9 @@ export function redact(value: string) {
 export function audit(args: Result) {
   const clean = (s: unknown) => typeof s === 'string' ? redact(s).slice(0, 120) : undefined
   return { op: clean(args.op), path: clean(args.path), program: clean(args.program), shell: clean(args.shell),
+    ...(args.check === true && Array.isArray(args.edits) && { check: true }),
+    ...(args.review === true && { review: true }),
+    ...(args.edits === true && { edits: true }),
     ...(typeof args.script === 'string' && { scriptLength: args.script.length, scriptHash: hash(args.script).slice(0, 12) }) }
 }
 

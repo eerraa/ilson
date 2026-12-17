@@ -1,5 +1,23 @@
 import { fail } from './protocol.ts'
 
+// Both dialects share wildcards. Only a query can produce a whole character
+// class token; the ignore tokenizer passes a lone '[' or ']' as a literal.
+function globToken(token: string) {
+  switch (token) {
+    case '**/': return '(?:.*/)?'
+    case '**': return '.*'
+    case '*': return '[^/]*'
+    case '?': return '[^/]'
+    default: return token.startsWith('[') && token.length > 1 ? '(?!/)' + token : '\\' + token
+  }
+}
+
+export function ignoreGlob(pattern: string) {
+  if (pattern.length > 2048) fail('invalid', 'Pattern too long')
+  const source = pattern.replace(/^\//, '').replace(/\*\*\/|\*\*|\*|\?|[.+^$()[\]{}|\\]/g, globToken)
+  return new RegExp((pattern.includes('/') ? '^' : '(?:^|/)') + source + '$', 'iu')
+}
+
 // Query patterns only. The .gitignore subset has separate, deliberately narrower syntax.
 export function fileGlob(input: string, field: 'pattern' | 'glob') {
   function invalid(at: number, reason: string): never {
@@ -62,15 +80,7 @@ export function fileGlob(input: string, field: 'pattern' | 'glob') {
 
   const tests = sequence(0).map(option => {
     if (/(^|\/)(?:\.{0,2})(?:\/|$)/.test(option)) invalid(first, 'empty, . or .. component in expanded pattern ' + option.slice(0, 64))
-    const source = option.replace(/\[[^\]]+\]|\*\*\/|\*\*|\*|\?|[.+^$()|]/g, token => {
-      switch (token) {
-        case '**/': return '(?:.*/)?'
-        case '**': return '.*'
-        case '*': return '[^/]*'
-        case '?': return '[^/]'
-        default: return token.startsWith('[') ? '(?!/)' + token : '\\' + token
-      }
-    })
+    const source = option.replace(/\[[^\]]+\]|\*\*\/|\*\*|\*|\?|[.+^$()|]/g, globToken)
     return new RegExp((rooted || pattern.slice(first).includes('/') ? '^' : '(?:^|/)') + source + '$', 'isu')
   })
   return (path: string) => tests.some(test => test.test(path)) !== exclude

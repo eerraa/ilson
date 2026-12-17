@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { startRouter } from '../src/router.ts'
-import { hash, openDatabase, random } from '../src/state.ts'
-import { callback, registration, resource, setup, verifier } from './fixture.ts'
+import { openDatabase, random } from '../src/state.ts'
+import { callback, registration, resource, setup } from './fixture.ts'
 
 test('discovery, local approval, SDK client, probes and private log fields', async t => {
   const f = await setup(t)

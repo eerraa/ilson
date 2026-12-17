@@ -6,6 +6,14 @@
 
 Use the agent ID from the PC owner. The first two examples use the read-only `reader7` grant from [First run](start.md). Run them before the owner retires it. Never ask for a sign-in code.
 
+A host can opt into `createWorkflow` in `src/workflow.ts` for each task. The host supplies authorized operations and a fingerprint of all inputs. The workflow orders inspection, optional preflight, editing and the assigned check. A `verified` result means the check passed for that revision. Recheck `status()` before reporting and withhold acceptance while busy or if inputs differ. This module never calls a model or grants access. A standalone MCP connection does not activate it.
+
+## Verification guidance
+
+The manager's harness switch applies to all connections in this Ilson home. It defaults to on. Each fresh tool list includes one short verification guide in the `pc_code` description. Follow any checks assigned to the task. Otherwise, probe the most likely failure and a nearby case, then repeat the check after a fix. For visual work, inspect the render and the relevant detail. Report the evidence and any remaining gaps.
+
+The owner can also run `node src/cli.ts harness status --json` and replace `status` with `on` or `off` to change the setting. Refresh the tool list or reconnect if a client cached the old description. This preference leaves permissions and running work unchanged and starts no verification process.
+
 ## Process files on the PC
 
 ### Compare test runs
@@ -56,6 +64,12 @@ return { sizes: load('sizes'), state: await recovery() }
 
 Expect the same sizes. If the worker changed, see [script recovery](#resume-a-script).
 
+### Check related edits before writing
+
+With write access, prepare one `pc_edit` request per file using its current `base` and a fresh `op`. Send each with `check: true`. Proceed only if every result has `checked: true`. This checks the version, matches, overlaps and size without writing or reserving the operation ID.
+
+Repeat each request with the same ID and omit `check`. Publication checks the version again. If a file changes or a write fails, stop and reread the affected files. Earlier writes stay in place. Run the relevant tests on the resulting files.
+
 ## Run a program
 
 ### Collect a long job
@@ -74,6 +88,50 @@ Use **pc_job** with the same ID to collect the result, including after a lost re
 
 Poll the job while it is `running`. After it exits, keep reading while `more` is true. Pass `nextCursor` as `cursor` for each new page and check for truncated output. Confirm `status: "exited"` and `code: 0` for success. For `unknown`, inspect actual effects before deciding what to do. Never resubmit with a fresh ID just to retrieve output.
 
+### Check which files a result covers
+
+With a server that lists `track` on `pc_exec`, name the source and test files relevant to the check. Use 1–16 UTF-8 text files up to 16 MiB combined. Paths start at the granted root even when the command runs in a subfolder. The worker rejects unreadable inputs before starting the program.
+
+```json
+{"agent":"builder7","op":"check-02","program":"project-check","args":[],"track":["src/parse.ts","test/parse.test.ts"]}
+```
+
+Read `inputs.state` alongside the exit status. A single-job lookup through `pc_job` compares the current files again. When space allows, `inputs.files` includes each path, its starting `version` and its comparison result.
+
+- `match` means the observed bytes, file identity and modification metadata matched at the start, end and lookup. A failing test can still have matching inputs.
+- `changed` means at least one input changed. Even a rewrite followed by a restore can change the metadata. Run the check again with a new `op` after an edit. Retrying the old ID retrieves the old run.
+- `unknown` or absent evidence leaves the comparison unconfirmed. An interrupted worker or a very small reply can leave out the evidence.
+
+Only the named files are observed. Changes between samples can go unnoticed. For stronger assurance use a controlled copy with fixed inputs and record the dependencies and environment separately.
+
+After editing build inputs, rebuild with a new `op`. List sources in `track` and generated files in `produces`. Each list allows 1–16 UTF-8 text files up to 16 MiB combined. Check for exit code 0 and `match` in both `inputs.state` and `outputs.state`. Then test with the rebuilt files in `track`. An old output with unchanged identity and modification metadata, or a file unreadable at exit, gives `unknown`. Matching samples cannot prove which process generated the file or whether the test read it.
+
+Include the artifacts under test in `track`. Each path is linked to its last declared producer among the grant's 32 most recent output declarations. Even if tests pass and `inputs.state` is `match`, check any `inputs.buildWarning`. A value of `changed` flags a difference in the artifact or build inputs. A value of `unknown` means the comparison was inconclusive, for example after a failed or interrupted build, an unchanged output or a read limit. Only one level is checked. No warning can also mean there was no linked history. If in doubt, rebuild from current sources in a separate folder and test those outputs.
+
+For direct MCP failures, read the JSON text in `content` when `isError` is true. The server also copies error bodies up to 4096 UTF-8 bytes to `structuredContent`. A host may substitute its own error. Check the original `error.code` before retrying.
+
+Inside a script, `calls` reports tool delivery. A receipt with `code: "ok"` can include a failed command. For a single job, check `command.status` and `command.exitCode`. If space is tight, `commandsOmitted: true` indicates missing command details. The server prioritizes failures and incomplete work over successful exits. Query the original operation for missing evidence.
+
+When `status` is `unknown`, `interrupted: true` means a previous worker left the operation without a recorded outcome. It does not establish whether the command ran or which files it wrote. This flag may be omitted to preserve a job ID or build warning in a small reply. A missing flag does not establish success.
+
+### Recover file changes
+
+If a worker dies during a command, use `review: true` to find tracked inputs and intended output paths recorded at launch. An `unknown` status leaves completion unconfirmed. Compare the files with earlier results before resuming. Avoid repeating one-time operations. A new grant does not inherit the previous grant's journal.
+
+After an interruption, use `pc_job` with `review: true` even if you have lost the operation IDs. Within your permissions it lists edits, tracked commands and commands still running or without a normal exit, newest reservation first. Untracked commands that exited with code zero are omitted. Nonzero exits are included. For edits, `current` compares the saved bytes with the file now. Check each command's exit status and input and output states separately. Up to eight entries share a 16 MiB read budget per page. If that leaves a comparison `unknown`, look up the individual operation. Pass `nextCursor` as `cursor` for the next page.
+
+If a `pc_job` list returns `too_large` with `error.nextCursor`, pass that value as `cursor` in the same view to continue past one oversized entry. The skipped result remains unverified. If `error.job` is present, use it as `job` to check that command separately.
+
+With write access use `pc_job` with `edits: true` even when command execution is disabled. Add `op` to look up one operation or follow `nextCursor` with `cursor` to page from newest reservation to oldest.
+
+```json
+{"agent":"builder7","edits":true}
+```
+
+A `saved` entry gives the recorded version of a successful `pc_write` or `pc_edit`. Reread the file before continuing. A `pending` reservation is still open. For `unknown`, inspect the file before deciding how to recover. An empty history cannot prove nothing happened. Preflights, released reservations, older entries without paths, shell writes and MCP changes are outside this list.
+
+Paths and versions are kept on disk in the grant journal and shared by sessions using that grant. A failed `pc_code` can leave saved edits even when `store` still describes the previous step.
+
 ## Use other tools
 
 - **Other cloud connectors** stay in the conversation. For example, read a ticket through your existing connector, ask ilson to check the project, then review the summary before posting it. Connector tools do not automatically appear inside `pc_code`.
@@ -88,10 +146,12 @@ In a successful `pc_code` script use `store("progress", {path,version,op,job})`.
 
 ### After a lost reply
 
+- Before making changes, call `await recovery()`. If it includes `unresolved:true`, a previous worker left at least one accessible edit or command without a recorded outcome. Check `pc_job({review:true})` and the files before continuing. This flag can persist after manual repair. It never triggers a retry.
+- Even a new session on the same grant gets this warning in its first successful script reply. The reply comes after the script runs. A small reply may omit `keys` or a false `restarted` value.
 - The first successful script after worker replacement reports `recovery: {restarted:true,keys}`. Inside a script `await recovery()` returns `{worker,restarted,keys}` before any actions. Reload saved progress, validate file versions, restart searches and get fresh UI references. Check [MCP state](../CATALOG.md#use-inside-pc_code) separately.
 - A successful reply confirms the snapshot was written. A lost reply can follow a commit. Check saved progress and job or file state before continuing. A failed script can still have completed inner actions. Never repeat them to recreate a snapshot.
 
 ### Storage limits
 
-- Each connection and agent grant has a separate journal. The client session selects a snapshot by digest. Clients without session metadata share one fallback snapshot within that grant. This separates script data only. Jobs, operation ids and MCP servers belong to the grant.
+- Each connection and agent grant has a separate journal. A digest of `openai/session` selects the snapshot, falling back to `threadId` and then a shared snapshot within that grant. Existing shared data does not migrate automatically to a thread. This separates script data only. Jobs, operation ids and MCP servers belong to the grant.
 - Pi counts UTF-16 code units. Each serialized JSON value can use up to 262,144 units. Keys and serialized values together can use up to 1,048,576 units per snapshot. Up to 32 nonempty snapshots can coexist per grant. Clear unused keys to free a slot. Only the latest 64 empty snapshots retain restart history.

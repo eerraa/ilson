@@ -53,6 +53,11 @@
   "main.autostart": { "ko": "자동 실행", "en": "At sign-in" },
   "main.serverlogin.tip": { "ko": "로그인 시 일손 서버를 시작합니다. 지금 실행 중인 서버 상태는 바뀌지 않습니다.", "en": "Starts the Ilson server when you sign in to Windows. The current server state does not change." },
   "main.applogin.tip": { "ko": "로그인 시 관리 앱을 트레이에서 시작합니다. 일손 서버 설정은 유지됩니다.", "en": "Starts the manager in the notification area when you sign in. The Ilson server setting is kept." },
+  "main.harness": { "ko": "에이전트 하네스", "en": "Agent harness" },
+  "main.harness.switch": { "ko": "자체 검증 프롬프트", "en": "Self-verification prompt" },
+  "main.harness.about": { "ko": "켜면 에이전트가 받는 pc_code 도구 설명에 결과를 직접 확인하고 근거와 한계를 보고하라는 지침을 붙입니다. 자동 검사나 추론 강도(effort) 변경은 없습니다.", "en": "When on, the pc_code tool description agents receive asks them to check results directly and report evidence and gaps. No automatic checks, no reasoning effort change." },
+  "main.harness.tip": { "ko": "저장된 서버 전체 설정이며 기본값은 켜짐입니다. 지원하는 서버는 다음 도구 목록(tools/list)부터 반영합니다. 업데이트 전에 시작한 서버는 다시 시작해야 반영되고, 클라이언트는 도구를 새로고침하거나 다시 연결해야 할 수 있습니다. 권한, 도구, 실행 중 작업은 바뀌지 않습니다.", "en": "The saved setting for the whole server, on by default. A server that supports it applies it from the next tool list (tools/list). A server started before an update needs a restart, and clients may need to refresh their tools or reconnect. Access, tools and running tasks do not change." },
+  "main.harness.unconfirmed": { "ko": "⚠ 실행 중인 서버가 이 설정 지원을 확인하지 않았습니다. 일손을 업데이트한 뒤 서버를 다시 시작하세요.", "en": "⚠ The running server has not confirmed support for this setting. Update Ilson, then restart the server." },
 
   "main.log.kind": { "ko": "기록 종류", "en": "Record type" },
   "main.log.all": { "ko": "전체 기록", "en": "All records" },

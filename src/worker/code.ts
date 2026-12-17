@@ -37,7 +37,9 @@ export async function code(config: Config, call: Call, script: string, invoke: I
   if (deadline <= Date.now()) fail('deadline', 'No time left for a script')
   const { code: body, options } = parseCodemodeSource(script)
   const { store, first, restarted } = journal.loadStore(call.scope)
-  const recovery = { worker: config.incarnation, restarted, keys: Object.keys(store).length }
+  const unresolved = journal.unresolved(config.write, config.commands !== 'none')
+  const state = { restarted, keys: Object.keys(store).length, ...(unresolved && { unresolved }) }
+  const recovery = { worker: config.incarnation, ...state }
   const thread = new Worker(new URL('./sandbox.ts', import.meta.url), {
     workerData: { script: body, store, recovery, tools: scriptTools,
       routes: grantedRoutes(config), maxCalls, requestBytes },
@@ -47,6 +49,7 @@ export async function code(config: Config, call: Call, script: string, invoke: I
   const reads: Task[] = [], changes: Task[] = []
   const active = new Set<Promise<void>>()
   let reading = 0, changing = false, count = 0, stopped = false
+  let commandSpaceReserved = false
   const timeout = () => finished.reject({ code: 'deadline', message: 'Script time limit reached' })
   const alarm = setTimeout(timeout, deadline - Date.now())
   // Only the interpreter thread's active time counts. Waiting for host I/O
@@ -74,8 +77,11 @@ export async function code(config: Config, call: Call, script: string, invoke: I
       call.effect ||= leaf.effect
       call.inner.delete(leaf.index)
     }
+    const job = answer.ok && (tool === 'pc_exec' || tool === 'pc_job') ? answer.result : undefined
     send({ t: 'innerDone', id: call.id, index: leaf.index, effect: leaf.effect, code: answer.ok ? 'ok' : answer.error.code,
-      job: config.jobEvents && answer.ok && (tool === 'pc_exec' || tool === 'pc_job') ? answer.result.job : undefined })
+      job: config.jobEvents ? job?.job : undefined,
+      command: job?.job && typeof job.status === 'string' ?
+        { status: job.status, exitCode: job.code, interrupted: job.interrupted } : undefined })
     if (stopped) return
     if (Date.now() >= deadline || (answer.ok && leaf.waitClipped && answer.result.status === 'running')) return timeout()
     thread.postMessage({ index, answer: answer.ok ? answer.result : { error: answer.error } })
@@ -112,6 +118,10 @@ export async function code(config: Config, call: Call, script: string, invoke: I
       }
       // Reserve a complete receipt even on worker loss or a router timeout.
       space -= size({ tool, op, code: 'unknown_outcome', durationMs: 999999 }) + 1
+      if (!commandSpaceReserved && (tool === 'pc_exec' || tool === 'pc_job')) {
+        space -= size({ commandsOmitted: true }) - 1
+        commandSpaceReserved = true
+      }
       if (space < 160) return finished.reject({ code: 'too_large', message: 'No room for another receipt' })
       const read = tool === 'pc_read' || tool === 'pc_glob' || tool === 'pc_grep' ||
         (tool === 'pc_job' && (json === null || JSON.parse(json)?.cancel !== true))
@@ -148,7 +158,9 @@ export async function code(config: Config, call: Call, script: string, invoke: I
   }
   const images = pngBlocks(result.output)
   if (images.length) call.images = images
-  const notice = restarted ? { recovery: { restarted, keys: recovery.keys } } : {}
+  // Keep room for a retained-output handle even at the minimum answer size.
+  const notice = restarted || (first && unresolved) ?
+    { recovery: unresolved && space < 192 ? { unresolved, ...(restarted && { restarted }) } : state } : {}
   const answer = scriptOutput(config, result.output, result.value, tokens, space - size({ calls: [], ...notice }))
   call.check()
   const writes = result.storeWrites

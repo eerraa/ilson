@@ -51,6 +51,7 @@ function guard<T>(read: () => T): T {
 
 const id = (stat: BigIntStats) => [stat.dev, stat.ino, stat.birthtimeNs].join(':')
 const revision = (stat: BigIntStats) => [id(stat), stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+const fileVersion = (scope: string, path: string, stat: BigIntStats) => hash(scope + path + ':' + revision(stat))
 function directory(path: string) {
   const stat = lstatSync(path, { bigint: true })
   if (!stat.isDirectory()) denied()
@@ -70,6 +71,24 @@ function checkedFile(path: string) {
   return stat
 }
 
+function checkedDocument(folder: string, skill: Skill) {
+  if (directory(folder) !== skill.id) changed()
+  const path = join(folder, main)
+  const stat = checkedFile(path)
+  if (revision(stat) !== skill.document) changed()
+  return { path, stat }
+}
+
+function readBytes(path: string, stat: BigIntStats, offset: number, length: number) {
+  const fd = checkedOpen(path, stat)
+  try {
+    const bytes = Buffer.alloc(length)
+    if (readSync(fd, bytes, 0, bytes.length, offset) !== bytes.length ||
+        revision(fstatSync(fd, { bigint: true })) !== revision(stat)) changed()
+    return bytes
+  } finally { closeSync(fd) }
+}
+
 // Read a bounded UTF-8 prefix, dropping only a partial final scalar on a non-final page.
 function chunk(path: string, stat: BigIntStats, offset: number, limit: number, digest?: string) {
   if (digest !== undefined) {
@@ -77,13 +96,8 @@ function chunk(path: string, stat: BigIntStats, offset: number, limit: number, d
     if (hash(data) !== digest) changed()
     return decode(data.subarray(offset, offset + limit), offset, stat)
   }
-  const fd = checkedOpen(path, stat)
-  try {
-    const bytes = Buffer.alloc(Math.min(Number(stat.size) - offset, limit))
-    if (readSync(fd, bytes, 0, bytes.length, offset) !== bytes.length ||
-        revision(fstatSync(fd, { bigint: true })) !== revision(stat)) changed()
-    return decode(bytes, offset, stat)
-  } finally { closeSync(fd) }
+  const length = Math.min(Number(stat.size) - offset, limit)
+  return decode(readBytes(path, stat, offset, length), offset, stat)
 }
 
 function decode(bytes: Buffer, offset: number, stat: BigIntStats) {
@@ -97,13 +111,7 @@ function decode(bytes: Buffer, offset: number, stat: BigIntStats) {
 // Verify and serve the same bytes, even when a page starts in the middle of a file.
 function pinnedBytes(path: string, stat: BigIntStats) {
   if (stat.size > 16 * 1024 * 1024) fail('too_large', 'Skill file too large')
-  const fd = checkedOpen(path, stat)
-  try {
-    const data = Buffer.alloc(Number(stat.size))
-    if (readSync(fd, data, 0, data.length, 0) !== data.length ||
-        revision(fstatSync(fd, { bigint: true })) !== revision(stat)) changed()
-    return data
-  } finally { closeSync(fd) }
+  return readBytes(path, stat, 0, Number(stat.size))
 }
 
 // Only extract a description scalar. Do not evaluate YAML tags, aliases or templates.
@@ -186,7 +194,7 @@ function resources(folder: string, scope: string) {
     const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false })
     if (!stat) return
     if (depth && stat.isFile() && stat.nlink === 1n && stat.size <= BigInt(Number.MAX_SAFE_INTEGER)) {
-      result.push({ path: relative, version: hash(scope + relative + ':' + revision(stat)), size: Number(stat.size) })
+      result.push({ path: relative, version: fileVersion(scope, relative, stat), size: Number(stat.size) })
     } else if (stat.isDirectory()) {
       if (depth >= 32) fail('too_large', 'Skill tree exceeds 32 levels')
       const dir = opendirSync(path)
@@ -241,10 +249,7 @@ export function reviewSkills(bundle: SkillBundle, freeze = false) {
     let remaining = 64 * 1024 * 1024
     return bundle.skills.map(skill => {
       const folder = join(bundle.root, skill.name)
-      if (directory(folder) !== skill.id) changed()
-      const path = join(folder, main)
-      const stat = checkedFile(path)
-      if (revision(stat) !== skill.document) changed()
+      const { path, stat } = checkedDocument(folder, skill)
       if (stat.size > budget) fail('too_large', 'Skill preview too large')
       const text = chunk(path, stat, 0, budget)
       const files = resources(folder, bundle.rootId)
@@ -256,7 +261,7 @@ export function reviewSkills(bundle: SkillBundle, freeze = false) {
           if (remaining < 0) fail('too_large', 'Too many skill bytes')
           const path = join(folder, file.path)
           const stat = checkedFile(path)
-          if (hash(bundle.rootId + file.path + ':' + revision(stat)) !== file.version) changed()
+          if (fileVersion(bundle.rootId, file.path, stat) !== file.version) changed()
           return { ...file, version: hash(pinnedBytes(path, stat)) }
         })
         skill.snapshot = { sha256: hash(text), files: pinned, mcp: preview.mcp }
@@ -296,9 +301,8 @@ export async function readSkill(bundle: SkillBundle, entry: CatalogEntry, reques
     const skill = bundle.skills.find(s => s.name === entry.name)
     if (!skill || !bundle.entries.some(e => e.namespace === entry.namespace && e.name === skill.name)) denied()
     const folder = join(bundle.root, skill.name)
-    if (rootId(bundle.root) !== bundle.rootId || directory(folder) !== skill.id) changed()
-    const document = checkedFile(join(folder, main))
-    if (revision(document) !== skill.document) changed()
+    if (rootId(bundle.root) !== bundle.rootId) changed()
+    const { stat: document } = checkedDocument(folder, skill)
     const scope = hash(JSON.stringify([bundle.rootId, entry.namespace, skill]))
     const path = args.path ?? main
     const snapshot = skill.snapshot
@@ -322,7 +326,7 @@ export async function readSkill(bundle: SkillBundle, entry: CatalogEntry, reques
       }
       stat = checkedFile(join(folder, path))
     }
-    const version = digest ?? hash(scope + path + ':' + revision(stat))
+    const version = digest ?? fileVersion(scope, path, stat)
     const start = offset(args, version, Number(stat.size))
     const info: { files?: FileEntry[], nextListCursor?: string | null, mcp?: string[] } = {}
     if (path === main && !start) {

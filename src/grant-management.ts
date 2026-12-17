@@ -1,12 +1,13 @@
+import { runManagement } from './management-input.ts'
+import { Refused, refuse, withManagement } from './management-state.ts'
 // Local owner UI. Only a reviewed, revalidated plan may change a grant.
-import { lstatSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { resolve } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { planGrant } from './cli.ts'
 import { agentPattern, expired, grantRows, renewalBlock } from './grants.ts'
 import { display } from './inventory.ts'
-import { hash, homePath, routerStatus, stopped, transaction, type Ceiling } from './state.ts'
+import { hash, routerStatus, stopped, type Ceiling } from './state.ts'
 import { connectionTasks } from './task-monitor.ts'
 import { grantedRoutes } from './worker/catalog-binding.ts'
 import { catalogLabel, isCatalogProgram } from './worker/catalog-program.ts'
@@ -37,8 +38,6 @@ const request = z.discriminatedUnion('action', [
 ])
 type Request = z.infer<typeof request>
 type Rights = Extract<Request, { action: 'add' | 'replace' }>
-class Refused extends Error {}
-function refuse(reason: string): never { throw new Refused(reason) }
 
 function addArgs(id: string, agent: string, input: Rights, ceiling: Ceiling) {
   const args = ['add', id, agent, '--hours', String(input.hours), '--folder', input.folder, '--commands', input.commands]
@@ -105,9 +104,6 @@ function taskBinding(db: DatabaseSync, input: Extract<Request, { action:'end' | 
 }
 
 function review(db: DatabaseSync, input: Request, now: () => number) {
-  const version = db.prepare('PRAGMA user_version').get()?.user_version
-  if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) refuse('uninitialized')
-  if (version !== 5) refuse('inactive')
   const { key, agent, action, revision } = input
   const matches = db.prepare('SELECT id,label,ceiling,activated,revoked FROM connections').all()
     .filter(row => hash(String(row.id)).slice(0, 12) === key)
@@ -124,7 +120,7 @@ function review(db: DatabaseSync, input: Request, now: () => number) {
   if (action === 'replace') {
     if (input.next === agent) refuse('duplicate')
     const ending = planGrant(db, ['end', id, agent], installation)
-    const old = grantRows(db, id, agent)[0]!
+    const old = ending.previous!
     const wasExpired = expired(db, old, time, false)
     const before = describe(old, ceiling, false, false)
     const args = addArgs(id, input.next, input, ceiling)
@@ -148,9 +144,8 @@ function review(db: DatabaseSync, input: Request, now: () => number) {
       next:{ agent:input.next, folder:issuing.row.root, ...after }, expires:time + duration }
   }
 
-  const args = [action, id, agent]
-  if (action === 'add') args.splice(0, 3, ...addArgs(id, agent, input, ceiling))
-  else if (action === 'renew') args.push('--hours', String(input.hours))
+  const args = action === 'add' ? addArgs(id, agent, input, ceiling) : [action, id, agent]
+  if (action === 'renew') args.push('--hours', String(input.hours))
   const plan = action === 'inspect' ? undefined : planGrant(db, args, installation)
   const previous = plan ? plan.previous : grantRows(db, id, agent)[0]
   const row = plan?.row ?? previous
@@ -191,17 +186,7 @@ export function manageGrant(step: string, value: unknown, now = Date.now): Recor
     if (input.action === 'inspect') {
       if (step !== 'inspect' || input.revision) refuse('invalid')
     } else if ((!apply && step !== 'preview') || apply !== !!input.revision) refuse('invalid')
-    const path = join(homePath(), 'state.db')
-    const file = lstatSync(path, { throwIfNoEntry:false })
-    // A home where the server has never started has no state yet. Never create it from here.
-    if (!file) refuse('uninitialized')
-    if (!file.isFile()) refuse('inactive')
-    const db = new DatabaseSync(path, { readOnly:!apply, timeout:5000 })
-    try {
-      if (apply) return transaction(db, () => review(db, input, now))
-      db.exec('BEGIN')
-      return review(db, input, now)
-    } finally { db.close() }
+    return withManagement(apply, 'inactive', db => review(db, input, now))
   } catch (e) {
     if (e instanceof Refused) return { status:e.message }
     if (e instanceof Error) {
@@ -217,17 +202,4 @@ export function manageGrant(step: string, value: unknown, now = Date.now): Recor
   }
 }
 
-if (import.meta.main) {
-  try {
-    let text = ''
-    process.stdin.setEncoding('utf8')
-    for await (const chunk of process.stdin) {
-      text += chunk
-      if (text.length > 256 * 1024) throw new Error()
-    }
-    console.log(JSON.stringify(manageGrant(process.argv[2] ?? '', JSON.parse(text))))
-  } catch {
-    console.error('Grant management failed')
-    process.exitCode = 1
-  }
-}
+if (import.meta.main) await runManagement(manageGrant, 256 * 1024, 'Grant management failed')

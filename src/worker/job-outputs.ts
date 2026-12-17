@@ -8,6 +8,7 @@ const status = {
   job: z.string(),
   status: z.enum(['running', 'exited', 'timed_out', 'cancelled', 'failed_to_start', 'unknown']),
   code: z.int().optional(),
+  interrupted: flag,
   shell: z.enum(['powershell', 'bash']).optional(), shellVersion: z.string().nullable().optional(),
   elapsedSeconds: z.number().optional(), timeoutSeconds: z.number().optional(),
   totalBytes: count.optional(), keptBytes: count.optional(), droppedBytes: count.optional(),
@@ -15,7 +16,16 @@ const status = {
   outputTruncated: flag, outputError: z.string().optional(),
 }
 const page = { output: z.string(), more: z.boolean(), nextCursor: count }
+const state = z.enum(['match', 'changed', 'unknown'])
+const inputs = z.strictObject({
+  buildWarning: z.enum(['changed', 'unknown']).optional(),
+  state, files: z.array(z.strictObject({ path: z.string(), version: z.string(), state })).optional(),
+}).meta({ title: 'JobInputs' })
+const outputs = z.strictObject({
+  state, files: z.array(z.strictObject({ path: z.string(), version: z.string().optional(), state })).optional(),
+}).meta({ title: 'JobOutputs' })
 const command = z.strictObject({
+  inputs: inputs.optional(), outputs: outputs.optional(),
   ...status, truncated: flag, outputRemoved: flag,
   ...z.object(page).partial().shape,
   tail: z.string().optional(), tailStart: count.optional(), tailEnd: count.optional(),
@@ -23,6 +33,8 @@ const command = z.strictObject({
 const list = z.strictObject({
   jobs: z.array(z.strictObject({ ...status, op: z.string() })), nextCursor: count.nullable(),
 })
+// Edit history and review report an edit's status the same way.
+const edit = { status: z.enum(['saved', 'pending', 'unknown']), version: z.string().optional() }
 const scriptOutput = z.string()
 
 export const jobOutputs = {
@@ -30,6 +42,12 @@ export const jobOutputs = {
   pc_job: z.union([
     command.extend({ cancellation: z.enum(['requested', 'ended']).optional() }),
     list,
+    z.strictObject({ review: z.array(z.union([
+      z.strictObject({ op: z.string(), path: z.string(), current: state, ...edit }),
+      z.strictObject({ op: z.string(), job: z.string(), status: status.status, code: status.code,
+        interrupted: flag, inputs: inputs.optional(), outputs: outputs.optional() }),
+    ])), nextCursor: count.nullable() }),
+    z.strictObject({ edits: z.array(z.strictObject({ op: z.string(), path: z.string(), ...edit })), nextCursor: count.nullable() }),
     z.strictObject({ scriptOutput, ...page }),
     z.strictObject({ scriptOutput, outputRemoved: z.literal(true) }),
     z.strictObject({ scriptOutput, outputError: z.string(), outputTruncated: z.literal(true) }),
