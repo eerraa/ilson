@@ -38,6 +38,22 @@ node src/cli.ts grant-stop <uuid> <agent> --wait-ms 8000 --json
 
 `ended` confirms that the grant refuses new work. `drained` confirms that the live router observed the worker and its jobs stop. If false, repeat the same command to check again. If `uncertain` is true, check the actual files and task history before using any result. Madang key revocation and cloud session shutdown are separate steps.
 
+To recheck earlier stops without stopping anything again, list the participants after the UUID.
+
+```powershell
+node src/cli.ts grant-stops <uuid> <agent> <agent> --json
+```
+
+It returns the same fields for each participant in the order given and changes nothing. It fails without an answer if any listed agent has no grant or no earlier `grant-stop` on that connection. `drained` still needs a confirmation from the live router. Until then `uncertain` can be a provisional true. Once a drained answer shows `uncertain` as true, it stays true. After a router restart, repeat `grant-stop`. In both commands `ended` is true only for an end for good. A grant that only expired can still be renewed.
+
+To check one participant without reading every grant, name the connection and optionally the agent.
+
+```powershell
+node src/cli.ts grants --connection <uuid> --agent <agent> --json
+```
+
+The rows and fields match `grants --json`. Without `--agent` it lists the grants of that connection in issue order. An unknown connection or agent gives `[]`.
+
 ## Change the connection limits
 
 Use **Edit scope…** on the **Scope** tab to change the connection limits. Check the affected grants and running tasks before applying. See [Choose access](#choose-access) for the effects on existing grants.

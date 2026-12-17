@@ -6,7 +6,10 @@ import type { Journal } from './journal.ts'
 
 // Evidence for explicitly named files only. This is not a lock or a filesystem snapshot.
 // Compare identity and write/change times too: a generator may edit then restore identical bytes.
-export const sampleBudget = () => ({ bytes: 16 * 1024 * 1024 })
+// Only producer records are shared during a synchronous page. Never memoize file
+// contents or a comparison: even two references to the same path can change.
+type Budget = { bytes: number, producers?: Map<string, Tracked[]> }
+export const sampleBudget = (): Budget => ({ bytes: 16 * 1024 * 1024 })
 type State = 'match' | 'changed' | 'unknown'
 type Warning = 'changed' | 'unknown'
 type Sample = { path: string, version: string, stamp: string, producer?: string, warning?: Warning }
@@ -16,11 +19,16 @@ function stamp({ stat }: ReturnType<typeof walk>) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
 }
 
-function sample(config: Config, path: string, remaining: { bytes: number }): Sample {
+function charge(config: Config, path: string, remaining: Budget) {
   const file = walk(config, path)
-  const limit = remaining.bytes
   // Charge reads even when decoding fails, e.g. a binary build artifact.
-  if (file.stat.isFile() && file.stat.size <= limit) remaining.bytes -= Number(file.stat.size)
+  if (file.stat.isFile() && file.stat.size <= remaining.bytes) remaining.bytes -= Number(file.stat.size)
+  return file
+}
+
+function sample(config: Config, path: string, remaining: Budget): Sample {
+  const limit = remaining.bytes
+  const file = charge(config, path, remaining)
   const { version } = load(file, limit)
   const before = stamp(file)
   if (before !== stamp(walk(config, path))) fail('changed', 'Tracked input changed while reading')
@@ -43,12 +51,15 @@ export function trackInputs(config: Config, paths: string[], call: Call, journal
   const key = (path: string) => path.replaceAll('\\', '/').toLowerCase()
   for (const row of journal.recentBuilds()) {
     const files = JSON.parse(row.produced) as Tracked[]
+    let success: boolean | undefined
     for (const input of inputs) {
       if (input.producer) continue
-      const output = files.find(f => key(f.path) === key(input.path))
+      const wanted = key(input.path)
+      const output = files.find(f => key(f.path) === wanted)
       if (!output) continue
       input.producer = row.job
-      if (output.state !== 'match' || !row.outcome || JSON.parse(row.outcome).code !== 0) input.warning = 'unknown'
+      if (output.state === 'match') success ??= !!row.outcome && JSON.parse(row.outcome).code === 0
+      if (output.state !== 'match' || !success) input.warning = 'unknown'
       else if (!sameSnapshot(output, input)) input.warning = 'changed'
     }
   }
@@ -59,7 +70,7 @@ export function trackInputs(config: Config, paths: string[], call: Call, journal
 
 // One dependency level. Do not transitively traverse previous jobs or
 // reinterpret a failed test as a stale build. The exit code is independent.
-function buildWarning(config: Config, files: (Sample | Tracked)[], journal: Journal, budget: { bytes: number }) {
+function buildWarning(config: Config, files: (Sample | Tracked)[], journal: Journal, budget: Budget) {
   const seen = new Set<string>()
   let warning: Warning | undefined
   for (const file of files) {
@@ -68,11 +79,29 @@ function buildWarning(config: Config, files: (Sample | Tracked)[], journal: Jour
     if (file.warning) warning = 'unknown'
     if (!file.producer || seen.has(file.producer)) continue
     seen.add(file.producer)
-    const row = journal.get('job', file.producer)
-    if (!row?.tracked) { warning = 'unknown'; continue }
-    const sources = compareInputs(config, JSON.parse(row.tracked), budget)
-    if (sources.some(s => s.state === 'changed')) return 'changed'
-    if (sources.some(s => s.state !== 'match')) warning = 'unknown'
+    let sources = budget.producers?.get(file.producer)
+    if (!sources) {
+      const row = journal.get('job', file.producer)
+      if (!row?.tracked) { warning = 'unknown'; continue }
+      sources = JSON.parse(row.tracked) as Tracked[]
+      budget.producers?.set(file.producer, sources)
+    }
+    let changed = false
+    for (const source of sources) {
+      const needsSample = !('state' in source) || source.state === 'match'
+      if (changed) {
+        // Keep charging this producer's eligible files to the shared page
+        // budget. Their contents can no longer change this warning.
+        if (needsSample) {
+          try { charge(config, source.path, budget) } catch { /* Unavailable paths cost nothing. */ }
+        }
+        continue
+      }
+      const state = needsSample ? currentState(config, source, budget) : source.state
+      if (state === 'changed') changed = true
+      else if (state !== 'match') warning = 'unknown'
+    }
+    if (changed) return 'changed'
   }
   return warning
 }
@@ -109,17 +138,17 @@ export function savedState(config: Config, path: string, version: unknown, remai
   catch { return 'unknown' }
 }
 
+function currentState(config: Config, input: Sample | Tracked, remaining: Budget): State {
+  try { return sameSnapshot(input, sample(config, input.path, remaining)) ? 'match' : 'changed' }
+  catch { return 'unknown' }
+}
+
 // A later observation must never upgrade a mismatch or a missing end sample.
 // Errors after launch must not discard the command's exit status.
 export function compareInputs(config: Config, inputs: (Sample | Tracked)[], remaining = sampleBudget()): Tracked[] {
   return inputs.map(input => {
     if ('state' in input && input.state !== 'match') return input
-    try {
-      const now = sample(config, input.path, remaining)
-      return { ...input, state: sameSnapshot(input, now) ? 'match' : 'changed' }
-    } catch {
-      return { ...input, state: 'unknown' }
-    }
+    return { ...input, state: currentState(config, input, remaining) }
   })
 }
 

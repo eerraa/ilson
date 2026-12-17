@@ -64,6 +64,16 @@ return { sizes: load('sizes'), state: await recovery() }
 
 Expect the same sizes. If the worker changed, see [script recovery](#resume-a-script).
 
+### Find files by name
+
+`pc_glob` and `pc_grep` return each path from the granted root, not from the searched folder. Pass it to `pc_read` unchanged. Suppose the root of `builder7` contains `src/cli.ts` and `src/util/parse.ts`. This request lists both, because a pattern without a slash matches at any depth.
+
+```json
+{"agent":"builder7","path":"src","pattern":"*.ts"}
+```
+
+Expect `files: ["src/cli.ts","src/util/parse.ts"]`. Read the first one with `"path":"src/cli.ts"`. Adding `src` again gives `not_found`.
+
 ### Check related edits before writing
 
 With write access, prepare one `pc_edit` request per file using its current `base` and a fresh `op`. Send each with `check: true`. Proceed only if every result has `checked: true`. This checks the version, matches, overlaps and size without writing or reserving the operation ID.

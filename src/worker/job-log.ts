@@ -131,6 +131,15 @@ function plain(b: number) {
   return b >= 32 && b < 127 && b !== 34 && b !== 92
 }
 
+// JSON leaves valid multibyte scalars intact. Invalid bytes become U+FFFD.
+// Count ASCII escapes as in files.prefix, without stringifying each scalar.
+function jsonWidth(b: number, width: number) {
+  if (width < 0) return 3
+  if (b === 34 || b === 92) return 2
+  if (b < 32) return b === 8 || b === 9 || b === 10 || b === 12 || b === 13 ? 2 : 6
+  return width
+}
+
 function forward(data: Buffer, budget: number, running: boolean) {
   let i = 0, output = ''
   while (i < data.length && budget > 0) {
@@ -143,10 +152,9 @@ function forward(data: Buffer, budget: number, running: boolean) {
     }
     const width = utf8Width(data, i, data.length, running)
     if (!width) break
-    const char = width < 0 ? '\uFFFD' : data.toString('utf8', i, i + width)
-    budget -= size(char) - 2
+    budget -= jsonWidth(data[i]!, width)
     if (budget < 0) break
-    output += char
+    output += width < 0 ? '\uFFFD' : data.toString('utf8', i, i + width)
     i += Math.max(width, 1)
   }
   return { output, length: i }
@@ -170,10 +178,9 @@ function suffix(data: Buffer, budget: number, running: boolean) {
     while (i > 0 && start - i < 4 && (data[i]! & 192) === 128) i--
     const width = utf8Width(data, i, start, false)
     const valid = width === start - i
-    const char = valid ? data.toString('utf8', i, start) : '\uFFFD'
-    budget -= size(char) - 2
+    budget -= jsonWidth(data[i]!, valid ? width : -1)
     if (budget < 0) break
-    chars.push(char)
+    chars.push(valid ? data.toString('utf8', i, start) : '\uFFFD')
     start = valid ? i : start - 1
   }
   return { tail: chars.reverse().join(''), start, end }

@@ -64,6 +64,16 @@ return { sizes: load('sizes'), state: await recovery() }
 
 같은 길이가 나와야 합니다. 작업 프로세스가 바뀌었다면 [스크립트 복구](#스크립트-이어-하기)를 보세요.
 
+### 이름으로 파일 찾기
+
+`pc_glob`과 `pc_grep`은 검색한 폴더가 아니라 권한 루트를 기준으로 경로를 돌려줍니다. 받은 경로를 그대로 `pc_read`에 넘기세요. 예를 들어 `builder7`의 루트에 `src/cli.ts`와 `src/util/parse.ts`가 있다고 합시다. 슬래시가 없는 패턴은 모든 깊이에서 일치하므로 아래 요청은 두 파일을 모두 찾습니다.
+
+```json
+{"agent":"builder7","path":"src","pattern":"*.ts"}
+```
+
+결과는 `files: ["src/cli.ts","src/util/parse.ts"]`입니다. 첫 파일은 `"path":"src/cli.ts"`로 읽습니다. `src`를 한 번 더 붙이면 `not_found`가 나옵니다.
+
 ### 여러 파일을 수정하기 전에 확인하기
 
 쓰기 권한이 있으면 파일마다 현재 버전 `base`와 새 작업 ID `op`를 넣어 `pc_edit` 요청을 준비합니다. 각 요청에 `check: true`를 넣고 모두 `checked: true`를 반환한 경우에만 적용합니다. 파일을 쓰거나 작업 ID를 예약하지 않고 버전, 대상 일치 여부, 수정 범위 중복과 크기를 검사합니다.

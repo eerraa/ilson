@@ -85,11 +85,12 @@ export class Journal {
     }
   }
 
-  list(offset: number) {
+  // Stream up to the lookahead row: a tiny answer may fit only one job.
+  *list(offset: number) {
     try {
-      return this.db.prepare('SELECT op,fingerprint,incarnation,job,shell,shellVersion,outcome FROM operations ' +
-        'WHERE job IS NOT NULL ORDER BY rowid DESC LIMIT 1001 OFFSET ?')
-        .all(offset) as Row[]
+      const rows = this.db.prepare('SELECT op,fingerprint,incarnation,job,shell,shellVersion,outcome FROM operations ' +
+        'WHERE job IS NOT NULL ORDER BY rowid DESC LIMIT 1001 OFFSET ?').iterate(offset)
+      for (const row of rows) yield row as Row
     } catch {
       fatal('Journal list failed')
     }

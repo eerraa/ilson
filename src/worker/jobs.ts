@@ -13,12 +13,15 @@ import type { Journal, Row } from './journal.ts'
 
 // Keep the only recoverable ID when the first row barely exceeds its page.
 // Subsequent rows can move intact to the next page.
-function pageBytes(body: object, entry: Result, first: boolean, room: number) {
-  const bytes = size(body)
+function pageBytes(entry: Result, first: boolean, room: number, bytes = size(entry)) {
   if (!first || !entry.interrupted || bytes <= room) return bytes
   delete entry.interrupted
-  return size(body)
+  return size(entry)
 }
+
+// Reserve the longer of the numeric cursor and null, including on the final page.
+const cursorExtra = (cursor: number) => Math.max(0, String(cursor).length - 4)
+const reviewEnvelope = size({ review: [], nextCursor: null })
 
 type Shell = 'powershell' | 'bash'
 type Live = { child: ChildProcess, done: Promise<void>, log: JobLog, reason?: 'timed_out' | 'cancelled' }
@@ -302,18 +305,18 @@ export class Jobs {
       ...(row.shell && { shell: row.shell, shellVersion: row.shellVersion }) }
   }
 
-  private attachEvidence(entry: Result, row: Row, page?: { remaining: { bytes: number }, cursor: number | null }) {
+  private attachEvidence(entry: Result, row: Row, page?: { remaining: ReturnType<typeof sampleBudget>, overhead: number }) {
     if (!row.tracked) return
     const inputs = inputReceipt(this.config, JSON.parse(row.tracked), page?.remaining, this.journal)
-    // Review budgets include a null output when no build was declared.
-    const outputs = row.produced
-      ? inputReceipt(this.config, JSON.parse(row.produced), page?.remaining)
-      : page ? null : undefined
-    const full = { ...entry, inputs, outputs }
-    const bytes = page ? size({ review: [full], nextCursor: page.cursor }) : size(full) + 128 // log page
-    const compact = bytes > this.config.limits.answerBytes
+    const outputs = row.produced ? inputReceipt(this.config, JSON.parse(row.produced), page?.remaining) : undefined
+    // Preserve the single-row review threshold (it reserved a null output)
+    // separately from the bytes actually appended to the page.
+    const overhead = page ? page.overhead + (outputs ? 0 : ',"outputs":null'.length) : 128 // log page
+    const bytes = size({ ...entry, inputs, outputs })
+    const compact = bytes + overhead > this.config.limits.answerBytes
     entry.inputs = compact ? { state: inputs.state, buildWarning: inputs.buildWarning } : inputs
     if (outputs) entry.outputs = compact ? { state: outputs.state } : outputs
+    if (!compact) return bytes
   }
 
   // Do not infer overall success from a matching subset. Each command keeps
@@ -324,32 +327,42 @@ export class Jobs {
     if (!config.write && !commands) fail('denied', 'Review requires edit or command access')
     const rows = journal.review(cursor, config.write, commands)
     const remaining = sampleBudget()
+    if (commands) remaining.producers = new Map()
     const review: Result[] = []
+    const limit = config.limits.answerBytes
+    let used = 0 // prior entries and one separating comma per prior entry
     let last: number | null = null
     for (const row of rows) {
       call.check()
       if (review.length === 8 || remaining.bytes === 0) return { review, nextCursor: last }
       const outcome = journal.result(row)
-      // The last page returns null, which takes more bytes than a short ID.
-      const budgetCursor = row.id < 1000 ? null : row.id
+      const overhead = reviewEnvelope + cursorExtra(row.id)
+      const room = limit - overhead - used
       const entry: Result = { op: row.op }
+      let bytes: number | undefined
       if (row.file_path) {
         const version = outcome?.version
         entry.path = row.file_path
         Object.assign(entry, journal.editState(row.incarnation, version))
-        entry.current = savedState(config, row.file_path, version, remaining)
+        // No need to read an edit's file if even the shortest state cannot fit.
+        bytes = size({ ...entry, current: 'match' })
+        if (bytes <= room) {
+          const current = savedState(config, row.file_path, version, remaining)
+          entry.current = current
+          bytes += current.length - 'match'.length
+        }
       } else {
         entry.job = row.job
         Object.assign(entry, this.commandState(row, outcome))
         if (outcome?.code !== undefined) entry.code = outcome.code
-        this.attachEvidence(entry, row, { remaining, cursor: budgetCursor })
+        bytes = this.attachEvidence(entry, row, { remaining, overhead })
       }
-      const page = { review: [...review, entry], nextCursor: budgetCursor }
-      const limit = config.limits.answerBytes
-      if (pageBytes(page, entry, !review.length, limit) > limit) {
+      const length = pageBytes(entry, !review.length, room, bytes)
+      if (length > room) {
         if (!review.length) fail('too_large', 'Query job or edits:true', { job: row.job ?? undefined, nextCursor: row.id })
         return { review, nextCursor: last }
       }
+      used += length + 1
       review.push(entry)
       last = row.id
     }
@@ -390,9 +403,8 @@ export class Jobs {
         const entry: Result = { ...status, op: row.op }
         // Reserve space for the actual next offset or null. A small page
         // must not lose the only operation ID to an optional detail.
-        const cursorBytes = Math.max(0, String(offset + jobs.length + 1).length - 4)
-        const room = this.config.limits.answerBytes - bytes - cursorBytes - Number(jobs.length > 0)
-        const entryBytes = pageBytes(entry, entry, !jobs.length, room)
+        const room = this.config.limits.answerBytes - bytes - cursorExtra(offset + jobs.length + 1) - Number(jobs.length > 0)
+        const entryBytes = pageBytes(entry, !jobs.length, room)
         if (entryBytes > room || jobs.length === 1000) {
           if (!jobs.length) fail('too_large', 'Job entry too large', { job: row.job, nextCursor: offset + 1 })
           return { jobs, nextCursor: offset + jobs.length }
@@ -404,7 +416,10 @@ export class Jobs {
     }
     const row = args.job ? this.journal.get('job', args.job) : this.journal.get('op', args.op!)
     if (!row?.job) fail('not_found', 'Unknown job')
-    if (args.cancel && (this.live.has(row.job) || this.pending.has(row.job))) {
+    // This worker owns the journal. Only a permit or wait can yield to a
+    // pending launch, cancellation, release or completion before status().
+    const refresh = (args.cancel || args.waitSeconds > 0) && (this.live.has(row.job) || this.pending.has(row.job))
+    if (args.cancel && refresh) {
       await call.permit('cancel')
       call.effect = true
     }
@@ -420,7 +435,7 @@ export class Jobs {
     const live = this.live.get(row.job)
     if (args.cancel && live) this.stop(live, 'cancelled')
     if (live && wait) await waitFor(live.done, call, call.waitMs(wait))
-    const current = this.journal.get('job', row.job)
+    const current = refresh ? this.journal.get('job', row.job) : row
     if (!current) fail('not_found', 'Unknown job')
     const status = this.status(current)
     this.attachEvidence(status, current)

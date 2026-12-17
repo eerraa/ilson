@@ -6,9 +6,9 @@
 
 에이전트에게 저장소를 열어 주고 코드를 고친 뒤 빌드와 테스트까지 맡기세요. 일손은 PC에서 파일과 명령을 다루는 도구, 결과를 재검사하도록 안내하는 범용 하네스, 사용자가 승인한 스킬과 MCP 도구를 제공합니다. **하네스는 아직 개발 중입니다.**
 
-**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.5/Ilson-0.0.5-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
+**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.6/Ilson-0.0.6-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
 
-일손 0.0.5에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
+일손 0.0.6에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
 
 ## 내 PC에 에이전트의 작업 환경을 구성하세요
 

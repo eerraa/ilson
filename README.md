@@ -6,9 +6,9 @@
 
 Give an agent access to a repository so it can fix code, build the project and run tests. Ilson provides file and command tools on your PC, a general-purpose harness that guides agents through verification, and the skills and MCP tools you approve. **The harness is still in development.**
 
-**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.5/Ilson-0.0.5-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
+**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.6/Ilson-0.0.6-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
 
-Ilson 0.0.5 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
+Ilson 0.0.6 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
 
 ## Set up an agent’s workspace on your PC
 

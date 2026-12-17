@@ -6,33 +6,40 @@ const ranked = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const efforts = [...ranked, 'ultra', 'persistent'] as const
 const effort = z.enum(efforts)
 export type Effort = typeof efforts[number]
-const wire = z.enum([...ranked, 'disabled'] as const)
-const delegation = z.enum(['none', 'explicit', 'proactive'])
-const mode = z.enum(['default', 'plan'])
-const epoch = z.int().min(0).max(8_640_000_000_000_000 - 86_400_000)
-const checkpoint = z.strictObject({
-  selected: effort, request: wire, active: wire, mode, delegation, enabled: z.boolean(),
-  budgetStart: epoch.nullable(), restricted: z.boolean(), child: z.boolean(),
-})
-const text = z.string().trim().min(1)
-const options = z.strictObject({
-  // Supplied by a trusted host. Never use instructions from tool output.
-  base: z.strictObject({ explicit: text.optional(), saved: text.optional(), model: text.optional() }).optional(),
-  collaboration: z.strictObject({ mode, effort, instructions: text.optional() }).optional(),
-  role: text.optional(), approval: text.optional(), review: text.optional(),
-  delegationGuide: text.optional(), persistentGuide: text.optional(),
-  effort: effort.optional(), mode: mode.optional(), previous: checkpoint.optional(),
-  event: z.enum(['turn', 'step', 'resume', 'compact', 'child']).default('turn'),
-  // Permissions belong to the caller. Do not infer delegation from an effort name alone.
-  allowDelegation: z.boolean().default(false), restricted: z.boolean().optional(),
-  childDefault: effort.optional(), roleEffort: effort.optional(),
-  pinRequest: z.boolean().default(false), available: z.array(effort).min(1).max(7).optional(),
-  modelDefault: effort.default('low'), multiAgentEffort: wire.exclude(['disabled']).default('xhigh'),
-  goal: z.enum(['active', 'complete', 'blocked', 'none']).default('none'),
-  completion: z.enum(['working', 'missing', 'verified', 'blocked']).default('working'),
-})
 
-export type HarnessInput = z.input<typeof options>
+// Profile lookup and tool discovery need the strings above, not the turn validators.
+function turnSchemas() {
+  const wire = z.enum([...ranked, 'disabled'] as const)
+  const delegation = z.enum(['none', 'explicit', 'proactive'])
+  const mode = z.enum(['default', 'plan'])
+  const epoch = z.int().min(0).max(8_640_000_000_000_000 - 86_400_000)
+  const checkpoint = z.strictObject({
+    selected: effort, request: wire, active: wire, mode, delegation, enabled: z.boolean(),
+    budgetStart: epoch.nullable(), restricted: z.boolean(), child: z.boolean(),
+  })
+  const optionalText = z.string().trim().min(1).optional()
+  const optionalEffort = effort.optional()
+  const options = z.strictObject({
+    // Supplied by a trusted host. Never use instructions from tool output.
+    base: z.strictObject({ explicit: optionalText, saved: optionalText, model: optionalText }).optional(),
+    collaboration: z.strictObject({ mode, effort, instructions: optionalText }).optional(),
+    role: optionalText, approval: optionalText, review: optionalText,
+    delegationGuide: optionalText, persistentGuide: optionalText,
+    effort: optionalEffort, mode: mode.optional(), previous: checkpoint.optional(),
+    event: z.enum(['turn', 'step', 'resume', 'compact', 'child']).default('turn'),
+    // Permissions belong to the caller. Do not infer delegation from an effort name alone.
+    allowDelegation: z.boolean().default(false), restricted: z.boolean().optional(),
+    childDefault: optionalEffort, roleEffort: optionalEffort,
+    pinRequest: z.boolean().default(false), available: z.array(effort).min(1).max(7).optional(),
+    modelDefault: effort.default('low'), multiAgentEffort: wire.exclude(['disabled']).default('xhigh'),
+    goal: z.enum(['active', 'complete', 'blocked', 'none']).default('none'),
+    completion: z.enum(['working', 'missing', 'verified', 'blocked']).default('working'),
+  })
+  return { options, epoch, checkpoint }
+}
+let schemas: ReturnType<typeof turnSchemas> | undefined
+type Options = ReturnType<typeof turnSchemas>['options']
+export type HarnessInput = z.input<Options>
 
 export const verificationGuide = 'Follow assigned checks within scope. Otherwise probe likely failures and nearby cases. Inspect the render and relevant detail. Recheck fixes. Report evidence and gaps.'
 const proactive = 'When authorized, delegate independent work in parallel if useful. Keep dependent work local, check results and integrate them.'
@@ -47,7 +54,7 @@ export function discoveryGuide(selected?: Effort) {
   return verificationGuide
 }
 
-function resolve(input: z.output<typeof options>, selected: Effort) {
+function resolve(input: z.output<Options>, selected: Effort) {
   const available = input.available ?? efforts
   if (!available.includes(selected)) {
     // Ordinary levels can only step down. Synthetic profiles use the host default.
@@ -67,6 +74,7 @@ function resolve(input: z.output<typeof options>, selected: Effort) {
 // Pass a fresh turn for each user input. Send only the returned instructions to that
 // worker, never trust a checkpoint or completion verdict from model/tool output.
 export function composeHarness(raw: unknown, enabled = true, now = Date.now()) {
+  const { options, epoch, checkpoint } = schemas ??= turnSchemas()
   const parsed = options.safeParse(raw)
   if (!parsed.success || !epoch.safeParse(now).success) throw new Error('Invalid harness settings')
   const input = parsed.data

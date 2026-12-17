@@ -3,7 +3,6 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { z } from 'zod'
 import { hash, schemas } from './worker/protocol.ts'
-import { jobOutputs } from './worker/job-outputs.ts'
 import type { Tool } from './agents.ts'
 
 type Rpc = (method: string, params: object, signal?: AbortSignal) => Promise<unknown>
@@ -41,6 +40,8 @@ export async function ilsonTools(rpc: Rpc, agent: string, allow: readonly Tool[]
 // Pin the job ID returned to the host by the assigned check. A successful command
 // selected by the model is not a substitute for it. A compact receipt may lack files.
 export async function checkEvidence(rpc: Rpc, agent: string, op: string, job: string, required: readonly string[]) {
+  // Tool binding does not need the job validators. Load them before taking the live snapshot.
+  const { jobOutputs } = await import('./worker/job-outputs.ts')
   const reply = response.parse(await rpc('tools/call', { name: 'pc_job', arguments: { agent, op, waitSeconds: 0 } }))
   const text = reply.content[0]
   const missing = { revision: '', op, status: 'missing' as const }

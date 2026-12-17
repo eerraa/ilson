@@ -8,6 +8,8 @@ import { isCatalogProgram } from './worker/catalog-program.ts'
 
 // The grants table checks the same. An id of letters and digits alone is also a valid madang label.
 export const agentPattern = /^[a-z0-9-]{1,40}$/
+// The exact form randomUUID() issues. Commands for one participant never accept a label.
+export const connectionPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -114,10 +116,13 @@ type Row = {
   journal: number
 }
 
+// Every row, one connection's rows, or one agent's row. The scoped reads use the primary key
+// index and never visit another connection's rows. Listings keep issue order.
 export function grantRows(db: DatabaseSync, connection?: string, agent?: string) {
   const sql = 'SELECT g.*,c.ceiling,c.activated,c.revoked FROM grants g JOIN connections c ON c.id=g.connection'
-  return (connection ? db.prepare(sql + ' WHERE g.connection=? AND g.agent=?').all(connection, agent!) :
-    db.prepare(sql + ' ORDER BY g.rowid').all()) as Row[]
+  return (!connection ? db.prepare(sql + ' ORDER BY g.rowid').all() :
+    agent === undefined ? db.prepare(sql + ' WHERE g.connection=? ORDER BY g.rowid').all(connection) :
+    db.prepare(sql + ' WHERE g.connection=? AND g.agent=?').all(connection, agent)) as Row[]
 }
 
 // Store auxiliary proofs in the v5 key/value tables. Opening a v5 file never

@@ -8,11 +8,10 @@
 // first unsettled request; a different run cannot account for that run's work.
 import type { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
-import { agentPattern } from './grants.ts'
+import { agentPattern, connectionPattern } from './grants.ts'
 import { routerStatus, transaction } from './state.ts'
 
 export const stopReason = 'stopped by owner'
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export type StopRow = {
   connection: string, agent: string, requested: number, since: number, boot: string | null,
@@ -41,15 +40,23 @@ export function acknowledge(db: DatabaseSync, row: StopRow, boot: string, draine
 
 type Result = { connection: string, agent: string, ended: boolean, drained: boolean, uncertain: boolean }
 
+// Only an end for good counts. A grant ended by expiry alone can still be renewed.
+const endedForGood = (grant: Record<string, unknown> | undefined) => !!grant?.ended && grant.reason !== 'expired'
+
+// The one rule for grant-stop and grant-stops. Drained only once the live router confirmed
+// the latest request for its own run. Until then, work accepted under a router run may still
+// be running or may have run. No command is presumed harmless, not even a read-only wait.
+function outcome(row: StopRow | undefined, router: ReturnType<typeof routerStatus>) {
+  const drained = !!row && !!router && router.live && row.acked === row.requested && !!row.drained && row.ack_boot === router.boot
+  return { drained, uncertain: !!row?.uncertain || (!drained && row?.boot != null) }
+}
+
 function result(db: DatabaseSync, connection: string, agent: string, time: number, settledOnly = false): Result | undefined {
   const row = db.prepare('SELECT * FROM grant_stops WHERE connection=? AND agent=?').get(connection, agent) as StopRow | undefined
-  const grant = db.prepare('SELECT ended FROM grants WHERE connection=? AND agent=?').get(connection, agent)
-  const router = routerStatus(db, time)
-  const confirmed = !!row && !!router && router.live && row.acked === row.requested && !!row.drained && row.ack_boot === router.boot
-  if (settledOnly && !confirmed) return
-  // Until confirmed, work accepted under a router run may still be running or may have run.
-  const uncertain = !!row?.uncertain || (!confirmed && row?.boot != null)
-  return { connection, agent, ended: !!grant?.ended, drained: confirmed, uncertain }
+  const grant = db.prepare('SELECT ended, reason FROM grants WHERE connection=? AND agent=?').get(connection, agent)
+  const { drained, uncertain } = outcome(row, routerStatus(db, time))
+  if (settledOnly && !drained) return
+  return { connection, agent, ended: endedForGood(grant), drained, uncertain }
 }
 
 // The commit. Ends the grant for good unless it already ended for a non-renewable reason.
@@ -85,7 +92,7 @@ export async function grantStop(db: DatabaseSync, args: string[], now: () => num
     wait = Number(rest[1])
     rest.splice(0, 2)
   }
-  if (!connection || !uuid.test(connection) || !agent || !agentPattern.test(agent) || rest.length !== 1 || rest[0] !== '--json' ||
+  if (!connection || !connectionPattern.test(connection) || !agent || !agentPattern.test(agent) || rest.length !== 1 || rest[0] !== '--json' ||
       !Number.isInteger(wait) || wait < 0 || wait > 10000) {
     throw new Error('Expected grant-stop <connection UUID> <agent> [--wait-ms 0..10000] --json')
   }
@@ -97,4 +104,41 @@ export async function grantStop(db: DatabaseSync, args: string[], now: () => num
     if (current.drained || performance.now() >= until || !routerStatus(db, now())?.live) return JSON.stringify(current)
     await delay(50)
   }
+}
+
+// A consistent snapshot without the write lock. SQLite refuses any write while it is open.
+function snapshot<T>(db: DatabaseSync, read: () => T): T {
+  db.exec('PRAGMA query_only=ON')
+  try {
+    db.exec('BEGIN')
+    try { return read() } finally { if (db.isTransaction) db.exec('COMMIT') }
+  } finally { db.exec('PRAGMA query_only=OFF') }
+}
+
+// Owner command that rereads earlier grant-stop requests of several participants of one
+// connection, in argument order. It writes nothing: no new request, no grant change, no table.
+// Each answer is what grant-stop would report for that already stopped grant now. The whole
+// batch is refused unless every listed agent has a grant and a stored stop request on exactly
+// this connection, so a participant that was never stopped is never reported as settled.
+export function grantStops(db: DatabaseSync, args: string[], now: () => number) {
+  const [connection, ...rest] = args
+  const agents = rest.slice(0, -1)
+  if (!connection || !connectionPattern.test(connection) || rest.at(-1) !== '--json' || !agents.length ||
+      !agents.every(agent => agentPattern.test(agent)) || new Set(agents).size !== agents.length) {
+    throw new Error('Expected grant-stops <connection UUID> <agent> [<agent> ...] --json')
+  }
+  return JSON.stringify(snapshot(db, () => {
+    // A home where no stop was ever requested has no table. Creating it would be a write.
+    const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='grant_stops'").get()
+    const stops = table ? db.prepare('SELECT * FROM grant_stops WHERE connection=? AND agent=?') : undefined
+    const grants = db.prepare('SELECT ended, reason FROM grants WHERE connection=? AND agent=?')
+    const router = routerStatus(db, now())
+    return agents.map((agent): Result => {
+      const grant = grants.get(connection, agent)
+      if (!grant) throw new Error('Unknown grant: ' + agent)
+      const row = stops?.get(connection, agent) as StopRow | undefined
+      if (!row || row.requested < 1) throw new Error('No stop request: ' + agent)
+      return { connection, agent, ended: endedForGood(grant), ...outcome(row, router) }
+    })
+  }))
 }

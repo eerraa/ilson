@@ -426,3 +426,19 @@ test('a compact grep page keeps the match and marks clipped context on both side
   assert.equal(matches[0].after.length, 20)
   assert.ok(matches[0].before.every((s: string) => /^가+$/.test(s)))
 })
+
+// The agent guide example: results start at the granted root, not at the searched folder.
+test('pc_glob in a subfolder returns root-relative paths that pc_read takes as they are', async t => {
+  const { root, start } = fixture(t)
+  const w = await start()
+  mkdirSync(join(root, 'src', 'util'), { recursive: true })
+  writeFileSync(join(root, 'src', 'cli.ts'), 'cli')
+  writeFileSync(join(root, 'src', 'util', 'parse.ts'), 'parse')
+  const page = await w.ok('pc_glob', { path: 'src', pattern: '*.ts' })
+  assert.deepEqual(page.files, ['src/cli.ts', 'src/util/parse.ts'])
+  assert.equal(page.nextCursor, null)
+  assert.deepEqual(await Promise.all(page.files.map(async (path: string) => (await w.ok('pc_read', { path })).text)),
+    ['cli', 'parse'])
+  // Joining the searched folder again names a file that does not exist.
+  await w.error('pc_read', { path: 'src/' + page.files[0] }, 'not_found')
+})

@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { agentPattern, allowed, binding, ceilingFolder, checkedPath, expired, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
+import { agentPattern, allowed, binding, ceilingFolder, checkedPath, connectionPattern, expired, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
 import { config, displayCode, enrolling, enrollment, hash, openDatabase, routerStatus, stopped, sweep, transaction } from './state.ts'
 import type { Ceiling } from './state.ts'
 import { composeHarness } from './effort.ts'
 import { harnessEnabled, harnessProfile, harnessRevision, harnessServed, setHarness } from './harness.ts'
 import { readJsonInput } from './management-input.ts'
 import { engineLog } from './log.ts'
-import { inventory } from './inventory.ts'
 import { catalogLabel, isCatalogProgram } from './worker/catalog-program.ts'
-import { logon } from './logon.ts'
-import { observe, runEngine, shutdown, up } from './supervisor.ts'
-import { grantStop } from './grant-stop.ts'
+
+// A CLI process serves one command. For embedded callers (and the install smoke check),
+// keep the modules ready: up/recover and shutdown, or grant-stop and the next call,
+// must still enter their synchronous sections in invocation order.
+const [supervisor, registration, inspection, stops] = import.meta.main ? [] : await Promise.all([
+  import('./supervisor.ts'), import('./logon.ts'), import('./inventory.ts'), import('./grant-stop.ts'),
+])
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -248,6 +251,22 @@ async function stop(db: DatabaseSync, now: () => number) {
   }
 }
 
+const grantsUsage = 'Expected grants [--connection <connection UUID> [--agent <agent>]] [--json]'
+
+// No option lists every grant. --connection lists only that connection's grants in issue order,
+// and --agent only that one grant. The rows and the expiry handling are the same for any scope.
+function grantScope(args: string[]) {
+  let parsed
+  try {
+    parsed = parseArgs({ args, options: { json: { type: 'boolean', multiple: true },
+      connection: { type: 'string', multiple: true }, agent: { type: 'string', multiple: true } } })
+  } catch { throw new Error(grantsUsage) }
+  const { json = [], connection = [], agent = [] } = parsed.values
+  check(json.length <= 1 && connection.length <= 1 && agent.length <= connection.length &&
+    connection.every(id => connectionPattern.test(id)) && agent.every(id => agentPattern.test(id)), grantsUsage)
+  return { json: json.length === 1, connection: connection[0], agent: agent[0] }
+}
+
 function listing(data: object | object[], json: boolean) {
   if (json) return JSON.stringify(data)
   const rows = Array.isArray(data) ? data : [data]
@@ -265,7 +284,7 @@ function startupReadiness(db: DatabaseSync) {
   } catch { return { state: 'invalid' } }
 }
 
-function stateCommand(db: DatabaseSync, command: string, args: string[], now: () => number, installation: string,
+async function stateCommand(db: DatabaseSync, command: string, args: string[], now: () => number, installation: string,
                       startup?: string) {
   const asJson = args.length === 1 && args[0] === '--json'
   switch (command) {
@@ -330,15 +349,19 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
       })
     case 'grant': return transaction(db, () => planGrant(db, args, installation).commit(now()))
     // Permanently ends one participant and reports whether the live router confirmed the drain.
-    case 'grant-stop': return grantStop(db, args, now)
+    case 'grant-stop': return (stops ?? await import('./grant-stop.ts')).grantStop(db, args, now)
+    // Read-only: the stored outcome of earlier grant-stop requests for several participants.
+    case 'grant-stops': return (stops ?? await import('./grant-stop.ts')).grantStops(db, args, now)
     case 'grants': {
-      check(!args.length || asJson, 'Expected grants [--json]')
+      const scope = grantScope(args)
       const rows = transaction(db, () => {
         const time = now()
-        const rows = grantRows(db)
+        const rows = grantRows(db, scope.connection, scope.agent)
+        let expire: StatementSync | undefined
         for (const row of rows) {
           if (row.ended || !expired(db, row, time)) continue
-          db.prepare("UPDATE grants SET ended=1, reason='expired' WHERE connection=? AND agent=?").run(row.connection, row.agent)
+          expire ??= db.prepare("UPDATE grants SET ended=1, reason='expired' WHERE connection=? AND agent=?")
+          expire.run(row.connection, row.agent)
           row.ended = 1
           row.reason = 'expired'
         }
@@ -349,7 +372,7 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
         const renewalBlocked = renewalBlock(db, grant, installation)
         return { ...row, write: !!row.write, ended: !!row.ended, programs: JSON.parse(row.programs),
           renewable: !renewalBlocked, renewalBlocked }
-      }), asJson)
+      }), scope.json)
     }
     case 'stop':
       check(!args.length, 'Unexpected arguments')
@@ -360,16 +383,16 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
       return 'Resumed'
     case 'up':
       check(!args.length, 'Expected up')
-      return up(db, installation)
+      return (supervisor ?? await import('./supervisor.ts')).up(db, installation)
     case 'observe':
       check(asJson, 'Expected observe --json')
-      return JSON.stringify(observe(db, installation))
+      return JSON.stringify((supervisor ?? await import('./supervisor.ts')).observe(db, installation))
     case 'recover':
       check(args.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(args[0]!), 'Expected recover <observed run>')
-      return up(db, installation, args[0])
+      return (supervisor ?? await import('./supervisor.ts')).up(db, installation, args[0])
     case 'shutdown':
       check(!args.length, 'Expected shutdown')
-      return shutdown(db)
+      return (supervisor ?? await import('./supervisor.ts')).shutdown(db)
     case 'harness': {
       if (args[0] === 'profile') {
         check((args.length === 3 || args.length === 4) && args.at(-1) === '--json',
@@ -397,12 +420,13 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
           router: router?.live ? { live: true, workers: router.workers, started: router.started } : { live: false } })
       }
       check(!args.length || asJson, 'Expected status [--json]')
+      const { logon } = registration ?? await import('./logon.ts')
       const router = routerStatus(db, now())
       return listing({ logon: logon('status', installation, startup), stopped: stopped(db),
         enrolling: enrolling(db, now()), router: router?.live ?
           { ...router, harnessRevision: harnessRevision(db, router.boot) } : router ?? { live: false } }, asJson)
     }
-    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, harness, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grant-stop, grants, inventory, revoke, stop, resume or status')
+    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, harness, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grant-stop, grant-stops, grants, inventory, revoke, stop, resume or status')
   }
 }
 
@@ -418,6 +442,7 @@ export async function cli([command = '', ...args]: string[], now = Date.now, ins
     const [action, flag] = args
     check(action && ['on', 'off', 'status'].includes(action) && (args.length === 1 ||
       (args.length === 2 && flag === '--json')), 'Expected logon on|off|status [--json]')
+    const { logon } = registration ?? await import('./logon.ts')
     return listing(logon(action, installation, startup), !!flag)
   }
   if (command === 'start') {
@@ -444,6 +469,7 @@ export async function cli([command = '', ...args]: string[], now = Date.now, ins
   }
   if (command === 'inventory') {
     check(args.length === 1 && args[0] === '--json', 'Expected inventory --json')
+    const { inventory } = inspection ?? await import('./inventory.ts')
     return JSON.stringify(inventory(now))
   }
   const db = openDatabase()
@@ -453,7 +479,9 @@ export async function cli([command = '', ...args]: string[], now = Date.now, ins
 if (import.meta.main) {
   const outer = process.argv[2] === 'start' && !process.env.ILSON_LAUNCHED
   delete process.env.ILSON_LAUNCHED
-  const result = outer ? runEngine(process.argv.slice(3), false) : cli(process.argv.slice(2))
+  const result = outer
+    ? import('./supervisor.ts').then(({ runEngine }) => runEngine(process.argv.slice(3), false))
+    : cli(process.argv.slice(2))
   result.then(message => { if (message) console.log(message) }, error => {
     if (process.argv[2] === 'start') {
       engineLog(error.code === 'EADDRINUSE' ? 'Router port already in use' :
