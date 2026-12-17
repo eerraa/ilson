@@ -231,7 +231,7 @@ export async function startRouter(options: Options = {}) {
         }
         if (rpc === undefined) return json(res, 400, { error: 'invalid_request' })
         const auth = { token: access, clientId: row.client, scopes: ['mcp'], expiresAt: row.expires / 1000, extra: { id } }
-        const server = new McpServer({ name: 'ilson', version: '0.0.3' })
+        const server = new McpServer({ name: 'ilson', version: '0.0.4' })
         const controller = new AbortController()
         if (res.destroyed) return
         res.once('close', () => { if (!res.writableFinished) controller.abort() })

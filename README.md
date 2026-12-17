@@ -6,7 +6,7 @@
 
 Ilson is a remote MCP server that runs on your PC. Give each agent a folder, a set of permissions and an expiry time. Let it do the work locally and bring a short answer back to chat.
 
-**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.3/Ilson-0.0.3-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
+**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.4/Ilson-0.0.4-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
 
 ## What changed since the last test run?
 

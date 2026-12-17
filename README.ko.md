@@ -6,7 +6,7 @@
 
 일손은 내 PC에서 실행되는 원격 MCP 서버입니다. 에이전트마다 폴더와 권한, 만료 시간을 정하세요. 여러 파일을 PC에서 처리하고 대화에는 필요한 결과만 가져올 수 있습니다.
 
-**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.3/Ilson-0.0.3-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
+**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.4/Ilson-0.0.4-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
 
 ## 어제는 통과했는데 오늘 실패한 테스트가 있나요?
 

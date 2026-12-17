@@ -102,7 +102,7 @@ async function connect(source: McpSource, signal: AbortSignal, home?: string) {
   const transport = 'http' in source
     ? await (await import('./mcp-http.ts')).httpTransport(source.http, signal)
     : await stdio(source, home)
-  const client = new Client({ name: 'ilson', version: '0.0.3' })
+  const client = new Client({ name: 'ilson', version: '0.0.4' })
   try {
     signal.throwIfAborted()
     await client.connect(transport, { signal })

@@ -79,7 +79,7 @@ test('the document check finds broken pairs, links, sections and code', t => {
   change('MANAGER.ko.md', 'node manager/tests/check.mjs --language\n', '')
   change('CATALOG.ko.md', '`--catalog trial`', '`--catalog test`')
   change('MANAGER.md', '## Display language', '### Display language')
-  change('README.ko.md', 'Ilson-0.0.3-windows-x64.zip', 'Ilson-0.0.1-windows-x64.zip')
+  change('README.ko.md', 'Ilson-0.0.4-windows-x64.zip', 'Ilson-0.0.1-windows-x64.zip')
   change('CATALOG.md', 'Approved tools and skills', '승인한 tools and skills')
   const problems = checkDocs(target, installedDocs).join('\n')
   for (const expected of [

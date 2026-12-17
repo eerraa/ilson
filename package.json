@@ -1,6 +1,6 @@
 {
   "name": "ilson",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Lets cloud agents work in a folder on a Windows PC through an MCP connector: files, search, commands.",
   "type": "module",

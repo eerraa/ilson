@@ -6,6 +6,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
 import { permission } from './grants.ts'
+import { acknowledge, grantStopTable, openStops, stopReason } from './grant-stop.ts'
 import type { Grant } from './grants.ts'
 import { appendRow, appendRows, engineLog } from './log.ts'
 import { stopCount, sweep } from './state.ts'
@@ -90,6 +91,12 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   let ended = previous?.completed === completed ? Number(previous.ended) : 0
   let confirmed = previous?.completed === completed ? !!previous.confirmed : !previous?.workers
   let stopping: { ended: number, confirmed: boolean } | undefined
+  // Per-participant stop accounting, by connection/agent key, for this router run only.
+  // `unknownAt` holds the wall time of the last call or task whose outcome is not known.
+  // `unconfirmed` holds keys whose worker ended without a confirmed empty job.
+  const unknownAt = new Map<string, number>()
+  const unconfirmed = new Set<string>()
+  grantStopTable(db)
 
   // Only blocked agents need a queue. Keep a separate count after the last
   // accepted row so a loss notice can never overtake rows waiting for rotation.
@@ -157,10 +164,26 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     return JSON.stringify(grant) === JSON.stringify(expected)
   }
 
+  // Ends the worker of each stopped grant and acknowledges for this run. Drained only
+  // when no worker of that grant remains and every job it ran was confirmed ended.
+  function settleStops() {
+    for (const row of openStops(db)) {
+      const key = row.connection + '/' + row.agent
+      const worker = workers.get(key)
+      if (worker) end(worker, stopReason)
+      const drained = !worker && !unconfirmed.has(key)
+      const uncertain = (row.boot !== null && row.boot !== boot) || unconfirmed.has(key) ||
+        (unknownAt.get(key) ?? -Infinity) >= row.since
+      acknowledge(db, row, boot, drained, uncertain)
+    }
+  }
+
   function tick() {
     for (const [stateDir, queue] of backlogs) flush(stateDir, queue)
     try {
       sweep(db, now())
+      // A failure here must not end other participants' workers. Retried on the next tick.
+      try { settleStops() } catch { engineLog('Grant stop acknowledgement failed, retrying on the next tick') }
       seen = stopCount(db)
       if (seen !== completed) stopping ??= { ended: 0, confirmed: true }
       for (const worker of workers.values()) {
@@ -384,12 +407,13 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       clearTimeout(worker.startup)
       worker.state = 'ending'
       const empty = worker.ending && await worker.ending
+      if (!empty) unconfirmed.add(key)
       if (stopping) {
         stopping.ended++
         stopping.confirmed &&= !!empty
       }
       worker.state = 'dead'
-      monitor.lost(worker)
+      if (monitor.lost(worker)) unknownAt.set(key, Date.now())
       workers.delete(key)
       for (const call of worker.calls.values()) {
         const effect = possibleEffect(call)
@@ -397,6 +421,9 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
         call.finish(lost, effect)
       }
       log(stateDir, grant.connection, grant.agent, { event: 'worker ended', reason: worker.reason ?? 'process exit' })
+      if (!closing) {
+        try { settleStops() } catch { engineLog('Grant stop acknowledgement failed, retrying on the next tick') }
+      }
       closed.resolve()
       if (!closing && stopping !== undefined && !workers.size) tick()
     })
@@ -479,6 +506,10 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       }, left),
       watchdog: setTimeout(() => end(worker, 'watchdog'), left + 2000),
       finish(value, effect) {
+        // A started operation that may have changed something but returned no outcome.
+        if (effect && !value.ok && ['worker_lost', 'deadline', 'denied', 'withheld'].includes(value.error.code)) {
+          unknownAt.set(key, Date.now())
+        }
         if (call.script && call.sent) monitor.finish(worker, 'pc_code', id, value.ok ? 'ok' :
           value === late && (call.ownerCancelled || signal.aborted) ? 'cancelled' :
           value.error.code === 'deadline' ? 'timed_out' : 'failed')

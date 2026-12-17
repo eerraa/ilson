@@ -1,3 +1,4 @@
+import { grantStop } from './grant-stop.ts'
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -316,6 +317,7 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
         return 'Revoked'
       })
     case 'grant': return transaction(db, () => planGrant(db, args, installation).commit(now()))
+    case 'grant-stop': return grantStop(db, args, now)
     case 'grants': {
       check(!args.length || asJson, 'Expected grants [--json]')
       const rows = transaction(db, () => {
@@ -364,7 +366,7 @@ function stateCommand(db: DatabaseSync, command: string, args: string[], now: ()
       check(!args.length || asJson, 'Expected status [--json]')
       return listing({ logon: logon('status', installation, startup), stopped: stopped(db),
         enrolling: enrolling(db, now()), router: routerStatus(db, now()) ?? { live: false } }, asJson)
-    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grants, inventory, revoke, stop, resume or status')
+    default: throw new Error('Expected start, up, shutdown, observe, recover, logon, config, enroll, approvals, approve, deny, connections, relabel, ceiling, program, grant, grant-stop, grants, inventory, revoke, stop, resume or status')
   }
 }
 

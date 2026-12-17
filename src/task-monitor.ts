@@ -47,8 +47,11 @@ export function taskMonitor(db: DatabaseSync, boot: string, now: () => number) {
   function finish(owner: Owner, tool: Kind, id: string, result: TaskResult) {
     complete(keyOf(owner, tool, id), result)
   }
+  // Returns how many running tasks ended with an unknown result.
   function lost(owner: Owner) {
-    for (const [key, item] of live) if (item.owner === owner) complete(key, 'unknown')
+    let count = 0
+    for (const [key, item] of live) if (item.owner === owner) { complete(key, 'unknown'); count++ }
+    return count
   }
 
   // Batch writes on the router heartbeat. Never dispatch a cancellation from a DB-supplied job ID.

@@ -30,6 +30,14 @@ In the optional Windows manager, open **Access** to review and confirm a **New g
 
 For a **madang room worker**, ask the local lead to follow the worker replacement procedure before changing the ID. The room key binding and assignment do not transfer to the new ID.
 
+To permanently retire one grant and check whether its worker stopped, use the exact lowercase connection UUID and participant ID.
+
+```powershell
+node src/cli.ts grant-stop <uuid> <agent> --wait-ms 8000 --json
+```
+
+`ended` confirms that the grant refuses new work. `drained` confirms that the live router observed the worker and its jobs stop. If false, repeat the same command to check again. If `uncertain` is true, check the actual files and task history before using any result. Madang key revocation and cloud session shutdown are separate steps.
+
 ## Change the connection limits
 
 Use **Edit scope…** on the **Scope** tab to change the connection limits. Check the affected grants and running tasks before applying. See [Choose access](#choose-access) for the effects on existing grants.
