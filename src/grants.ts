@@ -2,7 +2,7 @@ import type { BigIntStats } from 'node:fs'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { config, hash, home, transaction } from './state.ts'
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import type { Ceiling } from './state.ts'
 import { isCatalogProgram } from './worker/catalog-program.ts'
 
@@ -36,7 +36,39 @@ function canonical(value: string) {
   return realpathSync.native(absolute(value))
 }
 
-export function checkedPath(db: DatabaseSync, value: string, kind: 'folder' | 'program',
+// A listing repeats the same clock, proof and live-ceiling queries for each open grant.
+// Share only compiled SQL and read-only decodings of identical JSON within that command.
+// Each get/run/iterate still observes its own inputs; never cache rows or filesystem checks.
+export class GrantListing {
+  readonly #db: DatabaseSync
+  readonly #statements = new Map<string, StatementSync>()
+  readonly #parsed = new Map<string, unknown>()
+
+  constructor(db: DatabaseSync) { this.#db = db }
+
+  prepare(sql: string) {
+    let statement = this.#statements.get(sql)
+    if (!statement) {
+      statement = this.#db.prepare(sql)
+      this.#statements.set(sql, statement)
+    }
+    return statement
+  }
+
+  static decode<T>(db: GrantQueries, source: string): T {
+    if (!(db instanceof GrantListing)) return JSON.parse(source)
+    let value = db.#parsed.get(source)
+    if (value === undefined) {
+      value = JSON.parse(source)
+      db.#parsed.set(source, value)
+    }
+    return value as T
+  }
+}
+
+type GrantQueries = DatabaseSync | GrantListing
+
+export function checkedPath(db: GrantQueries, value: string, kind: 'folder' | 'program',
                             installation = resolve(import.meta.dirname, '..')) {
   // Share only exact canonical spellings, only during this evaluation.
   const seen = new Map<string, BigIntStats>()
@@ -60,7 +92,7 @@ export function checkedPath(db: DatabaseSync, value: string, kind: 'folder' | 'p
     for (const entry of folders) check(!overlap(canonical(entry), path), 'Overlap with a protected folder')
   } else check(stat.isFile(), 'Expected an existing program file')
   for (const row of db.prepare('SELECT ceiling FROM connections WHERE NOT revoked').iterate()) {
-    const ceiling: Ceiling = JSON.parse(String(row.ceiling))
+    const ceiling: Ceiling = GrantListing.decode(db, String(row.ceiling))
     if (kind === 'folder') {
       for (const program of ceiling.programs) {
         let folder
@@ -132,7 +164,7 @@ export function binding(connection: string, agent: string, programs: string[], c
   return 'programs:' + connection + '/' + agent + ':' + hash(JSON.stringify(definitions))
 }
 
-export function verified(db: DatabaseSync, row: Pick<Row, 'connection' | 'agent' | 'commands'>, programs: string[], ceiling: Ceiling) {
+export function verified(db: GrantQueries, row: Pick<Row, 'connection' | 'agent' | 'commands'>, programs: string[], ceiling: Ceiling) {
   if (!programs.length) return row.commands !== 'named'
   return !!db.prepare('SELECT 1 FROM flags WHERE name=?').get(binding(row.connection, row.agent, programs, ceiling))
 }
@@ -142,7 +174,7 @@ export function verified(db: DatabaseSync, row: Pick<Row, 'connection' | 'agent'
 // Neither a stalled wall clock nor a forward jump can increase the time left.
 const ticks = () => Number(process.hrtime.bigint() / 1000000n)
 
-export function recordClock(db: DatabaseSync, connection: string, agent: string, now: number, expires: number,
+export function recordClock(db: GrantQueries, connection: string, agent: string, now: number, expires: number,
                             tick = ticks(), deadline = Infinity) {
   const key = connection + '/' + agent
   db.prepare('INSERT OR REPLACE INTO numbers VALUES (?,?),(?,?),(?,?)').run(
@@ -153,7 +185,7 @@ export type ClockRow = Pick<Row, 'connection' | 'agent' | 'created' | 'expires' 
 
 // Permission checks and ordinary listings advance the clock in their write transaction.
 // Only the informational, read-only inventory opts out of recording observations.
-export function expired(db: DatabaseSync, row: ClockRow, now: number, advanceClock = true) {
+export function expired(db: GrantQueries, row: ClockRow, now: number, advanceClock = true) {
   if (now >= row.expires) return true
   const key = row.connection + '/' + row.agent
   const { wall, previous, deadline } = db.prepare(`SELECT
@@ -172,7 +204,7 @@ export function expired(db: DatabaseSync, row: ClockRow, now: number, advanceClo
 }
 
 // Only a clock expiry is reversible. Never adopt a replacement folder or a new journal.
-export function renewalBlock(db: DatabaseSync, row: Row, installation: string) {
+export function renewalBlock(db: GrantQueries, row: Row, installation: string) {
   if (row.revoked) return 'connection revoked'
   if (!row.activated) return 'connection inactive'
   if (row.ended && row.reason !== 'expired') return row.reason ?? 'grant ended'
@@ -181,8 +213,8 @@ export function renewalBlock(db: DatabaseSync, row: Row, installation: string) {
   }
   const { root, commands } = row
   try {
-    const ceiling: Ceiling = JSON.parse(row.ceiling)
-    const programs: string[] = JSON.parse(row.programs)
+    const ceiling: Ceiling = GrantListing.decode(db, row.ceiling)
+    const programs: string[] = GrantListing.decode(db, row.programs)
     if (!verified(db, row, programs, ceiling)) return 'unverified named program. Approve a new agent id'
     if (!allowed(ceiling, { root, commands, write: !!row.write, programs })) {
       return 'outside ceiling'

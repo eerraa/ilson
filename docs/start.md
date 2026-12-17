@@ -9,10 +9,10 @@ By the end of this guide, an agent will have read `hello.txt` and you will have 
 ## Install on Windows x64
 
 1. Install [Node.js 24 or later](https://nodejs.org/en/download). For the Windows manager also install the [.NET 8 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-2. Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.6/Ilson-0.0.6-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.6/SHA256SUMS.txt). Run the following command in the download folder.
+2. Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.7/Ilson-0.0.7-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.7/SHA256SUMS.txt). Run the following command in the download folder.
 
 ```powershell
-Get-FileHash .\Ilson-0.0.6-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Ilson-0.0.7-windows-x64.zip -Algorithm SHA256
 ```
 
 If the hash matches, extract the whole ZIP to a new folder only trusted users can modify. Open PowerShell there. Look for `src/cli.ts`, `node_modules`, `bin/launcher.exe` and `bin/logon.exe`. Extraction leaves the server and startup settings alone.

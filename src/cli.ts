@@ -4,7 +4,7 @@ import { basename, resolve } from 'node:path'
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { agentPattern, allowed, binding, ceilingFolder, checkedPath, connectionPattern, expired, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
+import { agentPattern, allowed, binding, ceilingFolder, checkedPath, connectionPattern, expired, GrantListing, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
 import { config, displayCode, enrolling, enrollment, hash, openDatabase, routerStatus, stopped, sweep, transaction } from './state.ts'
 import type { Ceiling } from './state.ts'
 import { composeHarness } from './effort.ts'
@@ -354,23 +354,26 @@ async function stateCommand(db: DatabaseSync, command: string, args: string[], n
     case 'grant-stops': return (stops ?? await import('./grant-stop.ts')).grantStops(db, args, now)
     case 'grants': {
       const scope = grantScope(args)
-      const rows = transaction(db, () => {
+      const { rows, checks } = transaction(db, () => {
         const time = now()
         const rows = grantRows(db, scope.connection, scope.agent)
+        // A single grant won't repeat its SQL. Keep its live-ceiling scan streaming.
+        const checks = rows.length > 1 ? new GrantListing(db) : db
         let expire: StatementSync | undefined
         for (const row of rows) {
-          if (row.ended || !expired(db, row, time)) continue
+          if (row.ended || !expired(checks, row, time)) continue
           expire ??= db.prepare("UPDATE grants SET ended=1, reason='expired' WHERE connection=? AND agent=?")
           expire.run(row.connection, row.agent)
           row.ended = 1
           row.reason = 'expired'
         }
-        return rows
+        return { rows, checks }
       })
       return listing(rows.map(grant => {
         const { ceiling, activated, revoked, ...row } = grant
-        const renewalBlocked = renewalBlock(db, grant, installation)
-        return { ...row, write: !!row.write, ended: !!row.ended, programs: JSON.parse(row.programs),
+        const renewalBlocked = renewalBlock(checks, grant, installation)
+        const programs = GrantListing.decode<string[]>(checks, row.programs)
+        return { ...row, write: !!row.write, ended: !!row.ended, programs,
           renewable: !renewalBlocked, renewalBlocked }
       }), scope.json)
     }

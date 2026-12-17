@@ -9,7 +9,7 @@ import { CatalogPool, catalogTarget } from './catalog-pool.ts'
 import { walk } from './paths.ts'
 import { fail, failure, hash, send, size } from './protocol.ts'
 import type { Args, Call, Config, Result } from './protocol.ts'
-import type { Journal, Row } from './journal.ts'
+import type { Journal, Row, StatusRow } from './journal.ts'
 
 // Keep the only recoverable ID when the first row barely exceeds its page.
 // Subsequent rows can move intact to the next page.
@@ -22,6 +22,7 @@ function pageBytes(entry: Result, first: boolean, room: number, bytes = size(ent
 // Reserve the longer of the numeric cursor and null, including on the final page.
 const cursorExtra = (cursor: number) => Math.max(0, String(cursor).length - 4)
 const reviewEnvelope = size({ review: [], nextCursor: null })
+const jobsEnvelope = size({ jobs: [], nextCursor: null })
 
 type Shell = 'powershell' | 'bash'
 type Live = { child: ChildProcess, done: Promise<void>, log: JobLog, reason?: 'timed_out' | 'cancelled' }
@@ -292,15 +293,19 @@ export class Jobs {
 
   // A recorded unknown (e.g. an unconfirmed launch) is different from a
   // reservation whose owner disappeared without recording any outcome.
-  commandState(row: Row, result: Result | undefined) {
+  commandState(row: StatusRow, result: Result | undefined) {
     if (result) return { status: result.status }
     if (row.incarnation !== this.journal.incarnation) return { status: 'unknown', interrupted: true }
     return { status: this.live.has(row.job!) || this.pending.has(row.job!) ? 'running' : 'unknown' }
   }
 
-  status(row: Row): Result {
+  status(row: StatusRow): Result {
     const result = this.journal.result(row)
-    return { ...result, ...this.live.get(row.job!)?.log.facts(),
+    const live = this.live.get(row.job!)
+    // result() parses a fresh object. Most finished commands already have
+    // the exact status, with no live facts or shell fields to overlay.
+    if (!live && !row.shell && result?.status !== undefined && result.job === row.job) return result
+    return { ...result, ...live?.log.facts(),
       job: row.job!, ...this.commandState(row, result),
       ...(row.shell && { shell: row.shell, shellVersion: row.shellVersion }) }
   }
@@ -397,10 +402,15 @@ export class Jobs {
     if (!args.job && !args.op) {
       if (args.cancel) fail('invalid', 'Specify job or op')
       const jobs = []
-      let bytes = size({ jobs: [], nextCursor: null })
+      let bytes = jobsEnvelope
       for (const row of this.journal.list(offset)) {
-        const { ringBytes, ...status } = this.status(row)
-        const entry: Result = { ...status, op: row.op }
+        let entry = this.status(row)
+        if ('ringBytes' in entry) {
+          // Avoid deleting a property in the middle of a truncated log's facts.
+          const { ringBytes, ...publicStatus } = entry
+          entry = publicStatus
+        }
+        entry.op = row.op
         // Reserve space for the actual next offset or null. A small page
         // must not lose the only operation ID to an optional detail.
         const room = this.config.limits.answerBytes - bytes - cursorExtra(offset + jobs.length + 1) - Number(jobs.length > 0)

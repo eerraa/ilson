@@ -10,6 +10,8 @@ export type Row = {
   outcome: string | null, tracked?: string | null, produced?: string | null, shell: string | null, shellVersion: string | null
 }
 
+export type StatusRow = Pick<Row, 'op' | 'incarnation' | 'job' | 'shell' | 'shellVersion' | 'outcome'>
+
 export class Journal {
   db: DatabaseSync
   incarnation: string
@@ -88,9 +90,9 @@ export class Journal {
   // Stream up to the lookahead row: a tiny answer may fit only one job.
   *list(offset: number) {
     try {
-      const rows = this.db.prepare('SELECT op,fingerprint,incarnation,job,shell,shellVersion,outcome FROM operations ' +
+      const rows = this.db.prepare('SELECT op,incarnation,job,shell,shellVersion,outcome FROM operations ' +
         'WHERE job IS NOT NULL ORDER BY rowid DESC LIMIT 1001 OFFSET ?').iterate(offset)
-      for (const row of rows) yield row as Row
+      for (const row of rows) yield row as StatusRow
     } catch {
       fatal('Journal list failed')
     }
@@ -203,7 +205,7 @@ export class Journal {
     }
   }
 
-  result(row: Row): Result | undefined {
+  result(row: StatusRow): Result | undefined {
     if (row.outcome !== null) return JSON.parse(row.outcome)
   }
 }
