@@ -204,7 +204,12 @@ test('address review preserves unknown settings, rejects stale config, malformed
 test('synthetic approval is bound to the code, current request list and exact folder, with no grant or activation', async t => {
   const { f, first, approve, folder, start } = await fixture(t)
   const initial = preview(approve)
-  assert.equal(preview({ ...approve,folders:[] }).status,'invalid')
+  // A manual pairing may start without folders: an empty scope, no workspace and no grant.
+  const empty = preview({ ...approve,folders:[] })
+  assert.equal(empty.status,'ok')
+  assert.deepEqual([empty.folders,empty.policy,empty.autoWorkspace],[[],null,false])
+  assert.notEqual(empty.revision,initial.revision)
+  assert.equal(preview({ ...approve,folders:[],fullAccess:true,write:true,commands:'all' }).status,'invalid')
   assert.equal(preview({ ...approve,folders:[folder,folder] }).status,'duplicateFolder')
   const secondary = join(f.root,'secondary')
   mkdirSync(secondary)

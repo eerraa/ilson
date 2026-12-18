@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { SessionManager } from '@earendil-works/pi-coding-agent'
-import type { ToolCall } from '@earendil-works/pi-ai'
+import { getCurrentSystemPrompt, type ToolCall } from '@earendil-works/pi-ai'
 import { openPiWorkflow } from '../../src/pi.ts'
 
 function fixture(t: TestContext) {
@@ -28,6 +28,30 @@ function fixture(t: TestContext) {
 }
 const call = (id: string, name = 'inspect'): ToolCall => ({ type: 'toolCall', name, id, arguments: {} })
 const pass = { revision: 'r2', checked: 'r2', status: 'passed' as const, op: 'check-2' }
+
+test('Pi includes approved tool guidance and the grant limit even with harness guidance off', async t => {
+  const { options } = fixture(t)
+  const tools = options.tools.map(tool => ({ ...tool,
+    promptSnippet: 'Inspect the assigned snapshot',
+    promptGuidelines: ['Compare snapshot IDs before reuse.'],
+  }))
+  let system = ''
+  const { session, run } = await openPiWorkflow({ ...options, tools, enabled: false,
+    async receive(context) {
+      // Only count system content sent to the host, not tool metadata or user messages.
+      system = getCurrentSystemPrompt(context.messages)
+      return 'done'
+    },
+    async evidence() { return pass },
+  })
+  try {
+    assert.deepEqual(session.getActiveToolNames(), ['inspect'])
+    assert.deepEqual(await run('Check'), pass)
+    assert.match(system, /Inspect the assigned snapshot/)
+    assert.match(system, /Compare snapshot IDs before reuse\./)
+    assert.match(system, /Use only the assigned tools within the current grant\./)
+  } finally { session.dispose() }
+})
 
 test('Pi dispatches only assigned tools, preserves turn hooks, and rejects stale passes', async t => {
   const { options, count } = fixture(t)
@@ -85,6 +109,21 @@ test('blocked or interrupted evidence never triggers a new model request, failed
       assert.equal(turns, status === 'failed' ? 2 : 1)
     } finally { session.dispose() }
   }
+})
+
+test('a blocked goal makes no request and leaves the next authorized turn usable', async t => {
+  const { options } = fixture(t)
+  let turns = 0, checks = 0
+  const { session, run } = await openPiWorkflow({ ...options,
+    async receive() { turns++; return 'done' },
+    async evidence() { checks++; return pass },
+  })
+  try {
+    assert.equal((await run('Wait', { goal: 'blocked' })).status, 'blocked')
+    assert.deepEqual([turns, checks], [0, 0])
+    assert.deepEqual(await run('Check'), pass)
+    assert.deepEqual([turns, checks], [1, 1])
+  } finally { session.dispose() }
 })
 
 test('transport failure is not a pass and never automatically retries a tool', async t => {

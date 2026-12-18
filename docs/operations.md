@@ -8,12 +8,47 @@ Run these commands in the installed folder. For a new connection, use [First run
 
 ## Connect a Pi session
 
-A regular connection exposes eight remote tools. To manage a workflow, call `openPiWorkflow` in `src/pi.ts` from a trusted host. Pi Coding Agent SDK 1.10.0 handles sessions, argument validation, dispatch, steering and follow-ups. The host supplies the model and transport. A lost connection does not replay commands automatically.
+A trusted host can use the built-in file bridge directly. Start with three separate local folders. Only the assigned peer may read and write the empty exchange folder. Exclude private history from all worker grants. Supply an authenticated RPC connection, a unique grant generation and task ID, a synchronous check of both grants and an absolute deadline in Unix milliseconds. Give the host sole ownership of the session. In this example the host runs the assigned check and records its latest `{ op, job, required, build? }` receipt, or returns `undefined` until available. For other tasks supply a trusted `evidence` function instead of `check`.
+
+```ts
+import { openIlsonTask } from './src/pi-task.ts'
+
+const flow = await openIlsonTask({
+  rpc, agent, generation, task, cwd, privateDir, exchangeDir,
+  authorized, deadline, effort: 'persistent', followUps: 1,
+  allow: ['pc_read', 'pc_edit', 'pc_job'],
+  check: () => latestAssignedCheck,
+})
+try {
+  const result = await flow.run(prompt)
+  console.log(result.status)
+} finally { flow.dispose() }
+```
+
+Read `turn-N.json` starting at zero. Match `base` to the last request ID, retain the first `keep` messages and append the new messages. Retain tools and instructions when omitted. Decode image files as Base64 and verify their SHA-256. Create `reply-N.json` once with the same `id` and a `reply` containing text or Pi tool calls. Stop at `closed`, expiry or interruption. The bridge waits for the same reply and never resends a command. `requestedProfile` records the request only. The peer still controls inference.
+
+Save `flow.filename` privately. After interruption, reconcile outstanding operations before opening the same task with `resume` set to that filename and a fresh empty exchange directory. For an idle session use `flow.compact(summary, tokensBefore, keepRecentTokens)` with a trusted summary. Pi selects the recent history boundary when a positive retention budget is given. No extra model is called. Revoke peer access and remove sensitive exchange data according to your retention policy.
+
+A regular connection exposes eight remote tools. When guidance is on, reconnect to receive the shared workflow instructions at MCP initialization. The client decides how to use them.
+
+To run a Pi session, a trusted host calls `openPiWorkflow` in `src/pi.ts`. Pi Coding Agent SDK 1.10.0 composes the tool guidance, validates arguments and handles tool calls, steering and follow-ups. The host supplies inference and transport.
 
 1. Keep the private session directory outside the workspace and inaccessible to workers. Change `scope` and start fresh history for each task and grant generation. Sessions default to memory. The host can persist history with `SessionManager`. History may contain full messages and tool results.
 2. Pass an authenticated MCP transport, worker ID and allowlist to `ilsonTools` in `src/pi-ilson.ts`. The list limits direct calls. Nested calls in `pc_code` retain the worker’s actual Ilson permissions. For a narrower policy, expose only host-approved operations.
-3. Supply calls or answers through `receive` and check current evidence with `evidence`. Give `checkEvidence` the assigned check’s `op`, job ID and required inputs. It checks exit status, input matches, outputs and build warnings. Check untracked dependencies and actual coverage separately.
-4. Start work with `run`. Missing or failed checks can request additional turns within the host’s `followUps` budget. Blocks and interruptions are reported separately. Use `compact` with a host-supplied summary. Resuming supplies earlier receipts for reference and requires a fresh comparison for acceptance. Call `session.dispose()` when finished.
+3. Supply `receive` directly or use `createPiBridge(exchange)` from `src/pi-bridge.ts`. For each request, deliver the active tools, instructions and task messages to the authorized recipient. Return the same request ID with an answer or a list of tool calls. Keep the transport bound to one task. Requests can include file contents and images. Do not forward them to other sessions. A connector alone cannot replace a cloud agent’s internal instructions or force another model call.
+4. Use the host’s `evidence` callback to check the assigned operation, job ID and required inputs with `checkEvidence`. For a build-dependent check, also pin the build and specify which artifacts the check must consume. Without that argument the function verifies only the check. Review dependencies outside the declared inputs and actual test coverage separately.
+5. Start work with `run`. Missing or failed checks can request additional turns within `followUps`. Blocks and interruptions are reported separately. On transport loss, reconcile operations before retrying. Use `compact` with a host-supplied summary. On resume, recheck earlier receipts before acceptance. Call `session.dispose()` when finished.
+
+For example, use the operation and job IDs recorded by the trusted host when it ran the build and test.
+
+```ts
+const evidence = () => checkEvidence(rpc, agent, check.op, check.job,
+  ['test.mjs', 'dist/app.js'], {
+    op: build.op, job: build.job,
+    required: ['src/app.ts', 'build.mjs'],
+    artifacts: ['dist/app.js'],
+  })
+```
 
 ## Configure effort guidance
 

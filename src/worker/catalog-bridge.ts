@@ -16,7 +16,7 @@ export async function dispatch(args: string[], slot?: ServerSlot, images?: Png[]
       !request.input || typeof request.input !== 'object' || Array.isArray(request.input)) {
     throw new Error('Invalid request')
   }
-  for (const { source, entries } of manifest.servers) {
+  for (const { source, entries, live } of manifest.servers) {
     const entry = entries.find(e => e.namespace === request.namespace && e.name === request.name)
     if (entry) {
       const { callMcp } = await import('./mcp-runtime.ts')
@@ -24,7 +24,7 @@ export async function dispatch(args: string[], slot?: ServerSlot, images?: Png[]
       if (guarded && (!source.reuse || request.expectedSession !== slot?.current?.session)) {
         throw new SessionLost()
       }
-      return callMcp(source, entry, request.input, slot, images, args[1]!)
+      return callMcp(source, entry, request.input, slot, images, args[1]!, live)
     }
   }
   if (guarded) throw new Error('Unexpected session')

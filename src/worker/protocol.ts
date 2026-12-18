@@ -34,6 +34,14 @@ export const hello = z.object({
   journalExpected: z.boolean(), root: name, rootId: z.object({ dev: id, ino: id }), write: z.boolean(),
   commands: z.enum(['none', 'named', 'all']),
   programs: z.array(z.object({ name, path: name, args: z.array(text), env: env.optional() })),
+  // Protected folders below a drive root. A drive root without this list is refused.
+  exclusions: z.array(z.object({ path: name, dev: name.nullable(), ino: name.nullable() })).optional(),
+  policyAutomatic: z.boolean().optional(),
+  guidanceRoots: z.array(name).optional(),
+  // Only an opt-in policy worker gets these. They add Windows absolute paths inside each root, pinned by
+  // identity and with its protected folders. Without the list only root-relative paths exist.
+  policyRoots: z.array(z.object({ root: name, rootId: z.object({ dev: name, ino: name }),
+    exclusions: z.array(z.object({ path: name, dev: name.nullable(), ino: name.nullable() })) })).optional(),
   stateDir: name, launcher: name, shells: z.object({ powershell: name.nullable(), bash: name.nullable() }),
   identityEnv: env, stripEnv: z.array(name),
   limits: z.object({ ...scriptLimits, answerBytes, jobOutputs, maxWaitSeconds, maxRunSeconds: positive, commands: z.int().nonnegative(),
@@ -198,7 +206,10 @@ export function fatal(error: string): never {
 
 let sequence = 0
 export class Call {
+  guidanceFiles?: Set<string>
   scope = ''
+  sync?: ReturnType<typeof import('../sync-store.ts').getSync>
+  programs?: Config['programs']
   commitStore?: () => void
   images?: Png[]
   id: string | number
@@ -238,7 +249,8 @@ export class Call {
     this.controller.abort()
   }
 
-  async ask(type: 'permit' | 'lock' | 'inner', message: object) {
+  approvalPending = false
+  async ask(type: 'permit' | 'lock' | 'inner' | 'policy', message: object) {
     this.check()
     const ok = await new Promise<boolean | undefined>(resolve => {
       const timer = setTimeout(() => answer(undefined), Math.min(2000, this.left()))
@@ -253,6 +265,9 @@ export class Call {
     })
     this.check()
     if (ok === undefined) fail('deadline', 'No acknowledgement. Retry with the same op and arguments.')
+    if (!ok && type==='policy') fail('denied', this.approvalPending
+      ? 'Owner approval pending. Ask the owner to check Connections and access, then retry this exact request within 5 minutes.'
+      : 'Refused by the connection policy or owner. No change.')
     if (!ok && type !== 'lock') fail('denied', 'Permission refused or expired')
     if (!ok) fail('busy', 'Folder lock unavailable')
   }

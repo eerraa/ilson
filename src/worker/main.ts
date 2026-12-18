@@ -5,10 +5,11 @@ import { code } from './code.ts'
 import { checkEdit, publish, read } from './files.ts'
 import { Jobs, waitFor } from './jobs.ts'
 import { Journal } from './journal.ts'
-import { parts, verify } from './paths.ts'
+import { operationPath, verify } from './paths.ts'
 import { Call, fail, failure, fitFailure, hash, hello, schemas, send, shutdown, size, stopping } from './protocol.ts'
 import type { Args, Config, Outcome, Result } from './protocol.ts'
 import { find } from './search.ts'
+import { discoverGuidance } from './guidance.ts'
 
 let config: Config, journal: Journal, jobs: Jobs
 let staged: Call | undefined
@@ -22,11 +23,11 @@ async function change(args: Args<'pc_write' | 'pc_edit' | 'pc_exec'>, call: Call
     if (active.has(op) || journal.get('op', op)) fail('invalid', 'Use a fresh op for a new edit check')
     return checkEdit(config, args, call)
   }
-  const plan = 'cwd' in args ? jobs.prepare(args) : undefined
+  const plan = 'cwd' in args ? jobs.prepare(args,call.programs) : undefined
   // Omitted/false share the original serialized shape so historical retries still replay.
   const effect = 'edits' in args ? { ...args, exact: args.exact || undefined, check: undefined } : args
   const fingerprint = 'cwd' in args ? plan!.fingerprint : hash(JSON.stringify({
-    tool: 'edits' in args ? 'pc_edit' : 'pc_write', root: config.root, ...effect, path: parts(args.path).join('/'),
+    tool: 'edits' in args ? 'pc_edit' : 'pc_write', root: config.root, ...effect, path: operationPath(config,args.path),
   }))
   let row = active.get(op) ?? journal.get('op', op)
   let shellVersion: string | undefined
@@ -91,6 +92,23 @@ async function change(args: Args<'pc_write' | 'pc_edit' | 'pc_exec'>, call: Call
 
 async function run(call: Call, tool: string, args: unknown): Promise<Result> {
   call.check()
+  // A server may have been disabled while a long script was awaiting a result.
+  // Recheck its digest (or the skill bundle) before asking for approval or launching.
+  if (call.sync && tool==='pc_exec' && args && typeof args==='object' && 'program' in args &&
+      typeof args.program==='string' && args.program.startsWith('catalog-sync-')) {
+    const program=args.program
+    const { syncedPrograms } = await import('./sync-catalog.ts')
+    if (!call.programs?.some(p=>p.name===program) ||
+        !(await syncedPrograms(config.stateDir,call.sync)).some(p=>p.name===program))
+      fail('denied','The PC settings changed. Refresh the tool list.')
+    call.check()
+  }
+  // An unrestricted policy needs no approval round-trip. Publication and launch still recheck the grant.
+  if (config.policyRoots && !config.policyAutomatic && tool!=='pc_code') {
+    if (!Object.hasOwn(schemas,tool)) fail('unsupported','Unknown tool')
+    args=schemas[tool as keyof typeof schemas].parse(args)
+    await call.ask('policy',{tool,args})
+  }
   switch (tool) {
     case 'pc_code': return code(config, call, schemas.pc_code.parse(args).script, invoke, journal)
     case 'pc_read': return read(config, schemas.pc_read.parse(args), call)
@@ -124,6 +142,14 @@ async function invoke(call: Call, tool: string, args: unknown): Promise<Outcome>
       // Config validation covers every compact outcome produced by this worker.
       if (size(result) > config.limits.answerBytes) fail('unknown_outcome', 'Unexpected stored outcome size')
     }
+    // Keep discovery out of QuickJS, the operation journal and the public tool result.
+    const outer = calls.get(call.id)
+    if (config.guidanceRoots && outer && (outer.guidanceFiles?.size ?? 0) < 8) {
+      try {
+        const file = discoverGuidance(config, tool, args as Result)
+        if (file) (outer.guidanceFiles ??= new Set()).add(file)
+      } catch { /* An inaccessible instruction file must not change the outcome of a tool. */ }
+    }
     return { ok: true, result, ...(call.images && { images: call.images }) }
   } catch (e) {
     const error = failure(e)
@@ -143,7 +169,8 @@ async function respond(call: Call, tool: string, args: unknown) {
   try {
     if (!call.cancelled) {
       if (outcome.ok && call.commitStore) staged = call
-      send({ t: 'result', id: call.id, effect: call.effect, staged: staged === call, ...outcome })
+      send({ t: 'result', id: call.id, effect: call.effect, staged: staged === call, ...outcome,
+        guidanceFiles: outcome.ok && call.guidanceFiles ? [...call.guidanceFiles] : undefined })
     }
   } finally {
     calls.delete(call.id)
@@ -160,6 +187,7 @@ input.on('line', async line => {
     const message = JSON.parse(line)
     if (!config) {
       config = hello.parse(message)
+      if (message.policyEpoch && !config.policyRoots?.length) return shutdown('Missing policy roots')
       await mark(config.mark)
       verify(config)
       try {
@@ -181,6 +209,7 @@ input.on('line', async line => {
       if (message.tool === 'pc_code') {
         staged = undefined
         call.scope = message.scope ?? ''
+        if (config.policyRoots) call.sync = message.sync
       }
       calls.set(id, call)
       void respond(call, message.tool, message.args)
@@ -198,6 +227,7 @@ input.on('line', async line => {
         } finally { staged = undefined }
       } else if (t === 'cancel') outer?.cancel()
       else if (call?.pending && call.pending.type === t && call.pending.seq === message.seq) {
+        if (t==='policy') call.approvalPending=message.approvalPending===true
         if (typeof message.ok === 'boolean') call.pending.answer(message.ok)
       }
     }

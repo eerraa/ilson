@@ -11,7 +11,7 @@ const hit = z.strictObject({
 })
 const entry = z.strictObject({ name: z.string(), kind: z.enum(['directory', 'file']), size: z.int().nonnegative() })
 const version = z.string()
-const edited = { version, replacements: z.int().positive(), firstChangedLine: z.int().positive() }
+const edited = { replacements: z.int().positive(), firstChangedLine: z.int().positive() }
 // The byte cap may leave only a compact receipt after a successful publication.
 const compact = z.strictObject({ version, truncated: z.literal(true) })
 
@@ -19,16 +19,17 @@ export const fileOutputs = {
   pc_read: z.union([
     z.strictObject({ version, line: z.int().positive(), totalLines: z.int().positive(), endLine: z.int().positive(),
       partialLine: z.boolean(), nextCursor, text: z.string() }),
-    z.strictObject({ folder: z.string(), entries: z.array(entry), nextCursor }),
+    z.strictObject({ folder: z.string(), entries: z.array(entry), nextCursor,
+      access: z.strictObject({ write: z.boolean(), commands: z.enum(['none', 'named', 'all']) }).optional() }),
   ]),
   pc_glob: z.strictObject({ files: z.array(z.string()), ...searchPage }),
   pc_grep: z.strictObject({ matches: z.array(hit), ...searchPage, incomplete: flag, nonText: z.array(z.string()).optional(),
     linesCut: z.int().positive().optional(), skippedLines: z.array(z.strictObject(position)).optional() }),
   pc_write: z.union([z.strictObject({ version, createdFolders: z.array(z.string()).optional() }), compact]),
   pc_edit: z.union([
-    z.strictObject({ checked: z.literal(true), replacements: edited.replacements, firstChangedLine: edited.firstChangedLine }),
-    z.strictObject({ ...edited, normalized: z.boolean(), bomPreserved: z.boolean(), diff: z.string(), truncated: z.boolean() }),
-    z.strictObject({ ...edited, truncated: z.literal(true) }),
+    z.strictObject({ checked: z.literal(true), ...edited }),
+    z.strictObject({ version, ...edited, normalized: z.boolean(), bomPreserved: z.boolean(), diff: z.string(), truncated: z.boolean() }),
+    z.strictObject({ version, ...edited, truncated: z.literal(true) }),
     compact,
   ]),
 }

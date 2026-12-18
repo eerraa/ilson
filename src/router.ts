@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { clearHarnessServed, connectionGuide, markHarnessServed } from './harness.ts'
+import { clearHarnessServed, connectionGuide, initializeGuide, markHarnessServed } from './harness.ts'
+import { readPolicy } from './policy-store.ts'
+import { projectGuidance } from './project-guidance.ts'
+import { managedAgents } from './grant-life.ts'
 import { McpServer } from '@modelcontextprotocol/server'
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import { agents } from './agents.ts'
@@ -227,16 +230,21 @@ export async function startRouter(options: Options = {}) {
         if (log) Object.assign(log, { rpc: rpcDetails(rpc) })
         if (!row) return res.writeHead(401).end()
         const access = req.headers.authorization!.slice(-43)
-        if (stopped(db) && (custom || (rpc as { method?: string })?.method !== 'tools/call')) {
+        const method = (rpc as { method?: string })?.method
+        if (stopped(db) && (custom || method !== 'tools/call')) {
           return json(res, 503, { error: 'Stopped by the owner' })
         }
         if (rpc === undefined) return json(res, 400, { error: 'invalid_request' })
         const auth = { token: access, clientId: row.client, scopes: ['mcp'], expiresAt: row.expires / 1000, extra: { id } }
-        const server = new McpServer({ name: 'ilson', version: '0.0.7' })
+        const policy = !custom ? readPolicy(db,row.id) : undefined
+        const instructions = !custom && method === 'initialize'
+          ? [initializeGuide(db,row.id),policy && projectGuidance(db,row.id)].filter(Boolean).join('\n\n') : undefined
+        const server = new McpServer({ name: 'ilson', version: '0.0.8' }, instructions ? { instructions } : undefined)
         const controller = new AbortController()
         if (res.destroyed) return
         res.once('close', () => { if (!res.writableFinished) controller.abort() })
-        const provider = custom ?? provide(engine, arrival, controller.signal, () => connectionGuide(db, row.id))
+        const defaultAgent = !custom && !policy && method === 'tools/list' ? managedAgents(db,row.id,'full')[0]?.agent : undefined
+        const provider = custom ?? provide(engine, arrival, controller.signal, () => connectionGuide(db, row.id), defaultAgent, policy)
         provider(server, { id: row.id, label: row.label, ceiling: JSON.parse(row.ceiling) })
         const transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: undefined, enableJsonResponse: true,

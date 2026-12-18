@@ -5,7 +5,8 @@ import { join, toNamespacedPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { setTimeout as delay } from 'node:timers/promises'
-import { checkedOpen, entries, identity, parts, tempPrefix, walk } from './paths.ts'
+import { checkedOpen, entries, identity, locate, parts, tempPrefix, walk, walkPlace } from './paths.ts'
+import type { Place } from './paths.ts'
 import { fail, failure, fatal, hash, send, size } from './protocol.ts'
 import type { Args, Call, Config } from './protocol.ts'
 
@@ -62,7 +63,8 @@ function lineIndex(version: string, data: Buffer) {
 
 export function read(config: Config, args: Args<'pc_read'>, call: Call) {
   if (args.offset !== undefined && args.cursor) fail('invalid', 'offset and cursor cannot be combined')
-  const file = walk(config, args.path)
+  const place = locate(config, args.path)
+  const file = walkPlace(place)
   const max = config.limits.answerBytes
   const limit = Math.min(2000, args.limit)
   if (file.stat.isDirectory()) {
@@ -73,25 +75,33 @@ export function read(config: Config, args: Args<'pc_read'>, call: Call) {
     const page = []
     // An agent whose rules name places on the PC can check where its relative paths lead.
     const folder = file.path
+    // Only the current grant's modes. Do not expose program arguments, environments or other grants.
+    // A small answer budget must still fit the same first entry as before.
+    // Conditional approvals cannot be represented by the legacy pair of booleans.
+    const access = !config.policyRoots && args.path === '.' && i === 0 ? { write: config.write, commands: config.commands } : undefined
     let bytes = size({ folder, entries: [], nextCursor: '20000' })
     for (; i < names.length && page.length < limit; i++) {
       if (call.left() < 10) break
       const name = names[i]!
       try {
-        const { stat } = walk(config, args.path === '.' ? name : args.path + '/' + name)
+        if (parts(name).length!==1) continue
+        const { stat } = walkPlace({ ...place, names: [...place.names, name] })
         const entry = { name, kind: stat.isDirectory() ? 'directory' : 'file', size: Number(stat.size) }
-        bytes += size(entry) + 1
-        if (bytes > max) {
+        const next = bytes + size(entry) + 1
+        if (next > max) {
           if (!page.length) fail('too_large', 'Entry exceeds answer size')
           break
         }
+        bytes = next
         page.push(entry)
       } catch (e) {
         if (failure(e).code === 'too_large') throw e
         // Omit inaccessible entries, including links and private temporary names.
       }
     }
-    return { folder, entries: page, nextCursor: i < names.length ? String(i) : null }
+    const result = { folder, entries: page, nextCursor: i < names.length ? String(i) : null }
+    if (access && bytes + size({ access }) <= max) return { ...result, access }
+    return result
   }
   const match = args.cursor && /^([a-f0-9]{64}):(\d+):(\d+)$/.exec(args.cursor)
   if (args.cursor && !match) fail('invalid', 'cursor must be a file nextCursor')
@@ -135,9 +145,9 @@ export function read(config: Config, args: Args<'pc_read'>, call: Call) {
   const offset = start + Buffer.byteLength(text)
   if (offset === start && start < data.length) fail('too_large', 'Page cannot hold a character')
   const nextLine = line + text.split('\n').length - 1
-  const partialLine = offset < data.length && !text.endsWith('\n')
-  return { ...page, text, partialLine, endLine: nextLine - Number(text.endsWith('\n')),
-    nextCursor: offset < data.length ? version + ':' + nextLine + ':' + offset : null }
+  const lf = text.endsWith('\n')
+  const nextCursor = offset < data.length ? version + ':' + nextLine + ':' + offset : null
+  return { ...page, text, partialLine: nextCursor !== null && !lf, endLine: nextLine - Number(lf), nextCursor }
 }
 
 type Change = Args<'pc_write' | 'pc_edit'>
@@ -145,10 +155,13 @@ type Change = Args<'pc_write' | 'pc_edit'>
 // Adapted from pi packages/coding-agent/src/core/tools/edit-diff.ts (LICENSE.pi).
 // Keep the match view separate from the original for publication and diff offsets.
 function normalizeToLF(text: string) {
-  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  return text.replace(/\r\n?/g, '\n')
 }
 
-function edit(text: string, args: Args<'pc_edit'>, max: number, call: Call) {
+// Both paths validate the same base, matches, normalization and output limits.
+// A later publication rereads the original under the ordinary folder lock.
+function prepareEdit(config: Config, args: Args<'pc_edit'>, call: Call, file?: Place) {
+  const { text } = load(file ? walkPlace(file) : walk(config, args.path), editLimit, args.base)
   const bom = !args.exact && text.startsWith('\uFEFF') ? 1 : 0
   const view = args.exact ? text : normalizeToLF(text.slice(bom))
   const ranges: { start: number, end: number, index: number, replacement: string }[] = []
@@ -198,7 +211,7 @@ function edit(text: string, args: Args<'pc_edit'>, max: number, call: Call) {
   }
 
   const info = { replacements: ranges.length, normalized: !args.exact, bomPreserved: !!bom }
-  const budget = max - size({ ...info, version: hash(''), firstChangedLine: editLimit + 1, diff: '', truncated: false })
+  const budget = config.limits.answerBytes - size({ ...info, version: hash(''), firstChangedLine: editLimit + 1, diff: '', truncated: false })
   let last = 0, content = '', diff = '', diffBytes = 0, truncated = false
   let endsWithCr = false
   for (const [i, range] of ranges.entries()) {
@@ -253,36 +266,30 @@ function edit(text: string, args: Args<'pc_edit'>, max: number, call: Call) {
   return { content, ...info, firstChangedLine, diff, truncated }
 }
 
-// Both paths validate the same base, matches, normalization and output limits.
-// A later publication rereads the original under the ordinary folder lock.
-function prepareEdit(config: Config, args: Args<'pc_edit'>, call: Call) {
-  const { text } = load(walk(config, args.path), editLimit, args.base)
-  return edit(text, args, config.limits.answerBytes, call)
-}
-
 export function checkEdit(config: Config, args: Args<'pc_edit'>, call: Call) {
   const { replacements, firstChangedLine } = prepareEdit(config, args, call)
   return { checked: true, replacements, firstChangedLine }
 }
 
-async function attempt(config: Config, args: Change, parent: string, name: string, call: Call, held: Config['rootId']) {
+async function attempt(config: Config, args: Change, parent: Place, name: string, call: Call, held: Config['rootId']) {
   const create = 'mode' in args && args.mode === 'create'
-  const dir = walk(config, parent)
+  const file: Place = { ...parent, names: [...parent.names, name] }
+  const dir = walkPlace(parent)
   if (!dir.stat.isDirectory()) fail('refused_path', 'Parent must be a directory')
   if (String(dir.stat.dev) !== held.dev || String(dir.stat.ino) !== held.ino) fail('busy', 'Parent changed')
   const target = join(dir.path, name)
   let result
   if (create) {
     if (lstatSync(target, { throwIfNoEntry: false })) {
-      walk(config, args.path)
+      walkPlace(file)
       fail('exists', 'File already exists')
     }
     result = { content: args.content }
   } else if ('edits' in args) {
-    result = prepareEdit(config, args, call)
+    result = prepareEdit(config, args, call, file)
   } else {
-    const { text } = load(walk(config, args.path), editLimit, args.base)
-    result = { content: args.mode === 'append' ? text + args.content : args.content }
+    const original = load(walkPlace(file), editLimit, args.base)
+    result = { content: args.mode === 'append' ? original.text + args.content : args.content }
   }
   const { content, ...summary } = result
   if (Buffer.byteLength(content) > editLimit) fail('too_large', 'File exceeds 4 MiB')
@@ -311,7 +318,12 @@ async function attempt(config: Config, args: Change, parent: string, name: strin
       if (move.status === 17) fail('exists', 'File already exists')
       if (move.status === 125) fail('in_use', 'Cannot publish file')
       if (move.status !== 0) fatal('File move outcome unknown')
-    } else renameSync(temp, target)
+    } else {
+      // The folder lock coordinates Ilson writers, not an editor saving while we await the permit.
+      load(walkPlace(file), editLimit, args.base)
+      call.check()
+      renameSync(temp, target)
+    }
     owned = false
     call.effect = true
     return { version, ...summary }
@@ -323,22 +335,24 @@ async function attempt(config: Config, args: Change, parent: string, name: strin
 }
 
 export async function publish(config: Config, args: Change, call: Call, reserve: () => void) {
-  const names = parts(args.path)
+  // An absolute path selects its authorized root once. Every later walk uses that root and its names.
+  const { box, names: all, absolute } = locate(config, args.path)
+  const names = all.slice()
   const name = names.pop()
   if (!name) fail('refused_path', 'File name required')
   if ('content' in args && Buffer.byteLength(args.content) > editLimit) fail('too_large', 'File exceeds 4 MiB')
-  if (!args.base && !('mode' in args && args.mode === 'create')) fail('invalid', 'base is required for replace and append')
-  const parent = names.join('/') || '.'
-  const ancestor = walk(config, parent, 'ancestor')
+  const create = 'mode' in args && args.mode === 'create'
+  if (!args.base && !create) fail('invalid', 'base is required for replace and append')
+  const parent: Place = { box, names, absolute }
+  const ancestor = walkPlace(parent, 'ancestor')
   const { stat } = ancestor
   const createdFolders = call.createdFolders
   try {
     await call.ask('lock', { op: 'acquire', ...identity(stat) })
     reserve()
-    const create = 'mode' in args && args.mode === 'create'
-    const missing = ancestor.path !== join(config.root, parent)
-    if (create && missing) await call.permit('publish')
-    const dir = walk(config, parent, create && missing ? 'mkdir' : 'existing', createdFolders)
+    const mkdir = create && !ancestor.complete
+    if (mkdir) await call.permit('publish')
+    const dir = walkPlace(parent, mkdir ? 'mkdir' : 'existing', createdFolders)
     const held = identity(dir.stat)
     if (dir.stat.dev !== stat.dev || dir.stat.ino !== stat.ino) {
       await call.ask('lock', { op: 'acquire', ...held, createdFolders })

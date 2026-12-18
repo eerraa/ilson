@@ -1,15 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { homePath } from './home.ts'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { hasRouter } from './marks.ts'
 import { z } from 'zod'
 import { answerBytes, callCeilingSeconds, jobOutputs, maxWaitSeconds, scriptLimits } from './worker/protocol.ts'
 
-export function homePath() {
-  return resolve(process.env.ILSON_HOME || join(homedir(), '.ilson'))
-}
+export { homePath }
 
 export function home() {
   const dir = homePath()
@@ -28,7 +26,7 @@ const configSchema = z.object({
     const url = URL.parse(value)
     return url?.protocol === 'https:' && url.origin === value
   }, 'Expected an HTTPS origin without a trailing slash').optional(),
-  port: z.int().min(1).max(65535).default(8795),
+  port: z.int().min(1).max(65535).default(24026),
   shells: z.object({
     powershell: shell.default(() => installed(
       join(process.env.ProgramFiles ?? '', 'PowerShell/7/pwsh.exe'),
@@ -178,6 +176,8 @@ export function pinIssuer(db: DatabaseSync, origin: string) {
 }
 
 export function sweep(db: DatabaseSync, now: number) {
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='policy_approvals'").get())
+    db.prepare("DELETE FROM policy_approvals WHERE expires<=?").run(now)
   db.prepare(`UPDATE connections SET revoked=1 WHERE NOT activated AND NOT revoked
     AND NOT EXISTS (SELECT 1 FROM attempts WHERE connection=connections.id AND expires>?)`).run(now)
 }

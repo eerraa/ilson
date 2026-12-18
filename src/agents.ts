@@ -5,7 +5,13 @@ import { join, resolve } from 'node:path'
 import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 import type { DatabaseSync } from 'node:sqlite'
-import { permission } from './grants.ts'
+import { getSync } from './sync-store.ts'
+import { policyJournal } from './policy-store.ts'
+import { decideOperation } from './policy-gate.ts'
+import { attachGuidance } from './guidance-management.ts'
+import { recordCollector } from './connection-cleanup.ts'
+import { permission, journalFolder } from './grants.ts'
+import { editionKey } from './grant-life.ts'
 import { acknowledge, grantStopTable, openStops, stopReason } from './grant-stop.ts'
 import type { Grant } from './grants.ts'
 import { appendRow, appendRows, engineLog } from './log.ts'
@@ -29,9 +35,11 @@ type Call = Request & {
   id: string, deadline: number, timer: NodeJS.Timeout, watchdog: NodeJS.Timeout,
   finish: (answer: Answer, effect: boolean) => void, sent: boolean, extra: boolean
   permit: boolean
+  sync?: ReturnType<typeof getSync>
   ownerCancelled?: boolean
   committing?: Outcome & { effect: boolean }
   createdFolders?: string[]
+  guidanceFiles?: string[]
   script?: { compact: boolean, calls: Receipt[], effect: boolean, pending: Map<number, { fields: object, started: number, permit: boolean }> }
 }
 type Worker = {
@@ -42,10 +50,11 @@ type Worker = {
 type Message = { incarnation?: string, index?: number } & (
   { t: 'jobStarted', job: string, target?: string } | { t: 'jobFinished', job: string, result: TaskResult } |
   { t: 'ready', journalCreated: boolean } | { t: 'fatal', error: string } | { t: 'done', id: string } |
-  ({ t: 'result', id: string, effect: boolean, staged?: boolean } & Outcome) |
+  ({ t: 'result', id: string, effect: boolean, staged?: boolean, guidanceFiles?:string[] } & Outcome) |
   { t: 'stored', id: string, error?: Failure } | { t: 'permit', seq: number, id: string } |
   { t: 'inner', index: number, id: string, seq: number, tool: string, op?: string, fields: object } |
   { t: 'innerDone', index: number, id: string, code: string, effect: boolean, job?: string, command?: Receipt['command'] } |
+  { t: 'policy', seq:number, id:string, tool:string, args:Record<string,unknown> } |
   { t: 'lock', seq: number, id: string, op: string, dev: string, ino: string, createdFolders?: string[] }
 )
 
@@ -80,6 +89,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
                        prefix: string, boot: string, now: () => number) {
   const { limits, shells, stripEnv } = settings
   const workers = new Map<string, Worker>()
+  const deliveredGuidance = new Set<string>()
   const monitor = taskMonitor(db, boot, now)
   // Each Call object belongs to exactly one worker incarnation.
   const locks = new Map<string, Call>()
@@ -103,6 +113,11 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   type LogRow = { line: Buffer, count: number }
   type Backlog = { connection: string, agent: string, rows: LogRow[], bytes: number, lost: number, scheduled?: boolean }
   const backlogs = new Map<string, Backlog>()
+  const cleanup = recordCollector(db,dir,id=>{
+    for (const worker of workers.values()) if (worker.grant.connection===id) return false
+    for (const [path,queue] of backlogs) if (queue.connection===id) backlogs.delete(path)
+    return true
+  })
 
   function enqueue(queue: Backlog, line: Buffer, count: number) {
     if (queue.rows.length >= 128 || queue.bytes + line.length > 256 * 1024) return false
@@ -119,6 +134,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   }
 
   function flush(stateDir: string, queue: Backlog) {
+    if (backlogs.get(stateDir)!==queue) return
     if (queue.scheduled && !closing) return
     try {
       if (!queue.rows.length) notice(queue)
@@ -197,6 +213,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       }
       report()
       monitor.sync()
+      cleanup.collect()
     } catch {
       engineLog('Router state unavailable, ending workers')
       for (const worker of workers.values()) end(worker, 'state unavailable')
@@ -204,6 +221,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   }
   report()
   monitor.sync()
+  cleanup.collect()
   const timer = setInterval(tick, 1000)
 
   function release(call: Call) {
@@ -229,9 +247,10 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     if (signal.aborted || Date.now() >= deadline) return call.finish(late, false)
     try {
       if (!current(worker.grant)) return call.finish(denied, possibleEffect(call))
+      if (call.script && worker.grant.policyEpoch) call.sync = getSync(db,call.connection)
     } catch { return call.finish(denied, possibleEffect(call)) }
     call.sent = true
-    send(worker, { t: 'call', id, tool, args, deadline, scope: call.script ? call.scope : undefined })
+    send(worker, { t: 'call', id, tool, args, deadline, sync:call.sync, scope: call.script ? call.scope : undefined })
     if (call.script) monitor.start(worker, 'pc_code', id, () => {
       if (worker.state !== 'ready' || call.committing || !worker.calls.has(id)) return
       call.ownerCancelled = true
@@ -255,7 +274,7 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
   // A permit may already have been acted on when the worker disappears.
   function possibleEffect(call: Call) {
     if (!call.script) return call.permit
-    return call.script.effect || [...call.script.pending.values()].some(p => p.permit)
+    return !!call.committing || call.script.effect || [...call.script.pending.values()].some(p => p.permit)
   }
 
   // One release decision, including validation, capacity, interruption and worker loss.
@@ -330,7 +349,9 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     if (m.t === 'fatal') {
       if (m.error === 'Cannot open or read journal') {
         const { connection, agent } = worker.grant
-        db.prepare('UPDATE grants SET journal=-1 WHERE connection=? AND agent=?').run(connection, agent)
+        if (worker.grant.policyEpoch) policyJournal(db,connection,worker.grant.policyEpoch,-1)
+        else db.prepare('UPDATE grants SET journal=-1 WHERE connection=? AND agent=? AND COALESCE((SELECT value FROM numbers WHERE name=?),0)=?')
+          .run(connection, agent, editionKey(connection,agent),worker.grant.edition)
         for (const call of worker.calls.values()) call.finish(denied, possibleEffect(call))
       }
       return end(worker)
@@ -340,8 +361,10 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       if (m.journalCreated !== !worker.grant.journalExpected) return end(worker)
       if (m.journalCreated) {
         const { connection, agent } = worker.grant
-        const result = db.prepare('UPDATE grants SET journal=1 WHERE connection=? AND agent=? AND journal=0 AND NOT ended')
-          .run(connection, agent)
+        const result = worker.grant.policyEpoch ? policyJournal(db,connection,worker.grant.policyEpoch,1) :
+          db.prepare('UPDATE grants SET journal=1 WHERE connection=? AND agent=? AND journal=0 AND NOT ended ' +
+          'AND COALESCE((SELECT value FROM numbers WHERE name=?),0)=?')
+          .run(connection, agent,editionKey(connection,agent),worker.grant.edition)
         if (!result.changes) return end(worker)
         worker.grant.journalExpected = true
       }
@@ -364,9 +387,14 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     if (m.t === 'stored') {
       const result = call.committing
       if (!result) return end(worker)
-      return call.finish(m.error ? { ok: false, error: m.error } : result, result.effect)
+      // A confirmed store commit is an effect even without a file or command receipt.
+      return call.finish(m.error ? { ok: false, error: m.error } : result, result.effect || !m.error)
     }
     if (m.t === 'result') {
+      if (m.guidanceFiles) {
+        call.guidanceFiles = m.guidanceFiles
+        delete m.guidanceFiles
+      }
       // Keep the slot until durable acknowledgement. Recheck access on release.
       if (m.ok && m.staged && call.script) {
         if (call.signal.aborted) return call.finish(late, m.effect)
@@ -390,6 +418,15 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     const { id, seq, t } = m
     if (t === 'lock' && m.op === 'release') return release(call)
     let ok = !call.signal.aborted && current(worker.grant) && Date.now() < call.deadline
+    // A sync edit must not interrupt unrelated file operations. Do recheck a
+    // cached tool selection before admitting a command and just before launch.
+    if (ok && call.sync && (t==='permit' || ((t==='inner' || t==='policy') && m.tool==='pc_exec')))
+      ok = JSON.stringify(call.sync) === JSON.stringify(getSync(db,call.connection))
+    if (t==='policy') {
+      const {connection,agent,policyEpoch}=worker.grant
+      const result=ok && policyEpoch ? decideOperation(db,connection,agent,policyEpoch,m.tool,m.args,call.scope??'',now()) : 'denied'
+      return send(worker,{t,id,seq,index:m.index,ok:result==='approved',approvalPending:result==='pending'})
+    }
     if (t === 'inner') {
       if (!call.script || m.index !== call.script.calls.length) return end(worker)
       call.script.calls.push({ tool: m.tool, ...(m.op !== undefined && { op: m.op }), code: 'deadline', durationMs: 0 })
@@ -415,7 +452,8 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
 
   function start(key: string, grant: Grant, stateDir: string) {
     const incarnation = randomUUID()
-    const hello: Config = { t: 'hello', ...grant, jobEvents: true, stateDir, incarnation, launcher, shells, stripEnv, limits,
+    const journal = grant.policyEpoch ? join(stateDir,'policy-'+grant.policyEpoch) : journalFolder(stateDir,grant.edition)
+    const hello: Config = { t: 'hello', ...grant, jobEvents: true, stateDir:journal, incarnation, launcher, shells, stripEnv, limits,
       mark: prefix + 'worker-' + incarnation, identityEnv: { ILSON_AGENT: key } }
     const jobName = prefix + incarnation
     const child = spawn(launcher, ['--job-name', jobName, '--', process.execPath, entry], { windowsHide: true })
@@ -569,6 +607,13 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
       }
     } catch { grant = undefined }
     let answer = checked(grant, completion, selectorError)
+    if (answer.ok && grant?.policyEpoch && completion.call?.guidanceFiles) {
+      try {
+        const result = attachGuidance(db,connection,grant.policyEpoch,completion.call.guidanceFiles,
+          answer.result,limits.answerBytes,now(),request.scope,deliveredGuidance)
+        if (result !== answer.result) answer = current(grant) ? {...answer,result} : completion.effect ? withheld : denied
+      } catch { /* Optional project guidance must not replace a tool's outcome. */ }
+    }
     if (!answer.ok) {
       answer = tool === 'pc_code' ? { ok: false, ...scriptFailure(answer.error, answer.calls) }
         : { ok: false, error: fitFailure(answer.error, limits.answerBytes) }
@@ -595,6 +640,9 @@ export function agents(db: DatabaseSync, dir: string, settings: ReturnType<typeo
     for (const worker of workers.values()) end(worker, 'router shutdown')
     await Promise.all(Array.from(workers.values(), w => w.closed))
     monitor.sync()
+    await cleanup.idle()
+    cleanup.collect()
+    await cleanup.idle()
     for (const [stateDir, queue] of backlogs) {
       while (flush(stateDir, queue) && backlogs.has(stateDir)) await yieldTurn()
       if (backlogs.has(stateDir)) engineLog('Agent log unavailable at shutdown', {

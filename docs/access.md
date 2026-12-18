@@ -4,7 +4,36 @@
 
 [Ilson](../README.md) · [First run](start.md) · [Access](access.md) · [Agent guide](agent.md) · [Operations](operations.md)
 
-**A connection sets the limits. A grant gives one agent access.** Approving a connection alone does not let an agent read a file. A grant selects one existing folder within those limits, including its subfolders.
+**The manager preselects full access with no approval prompts for new connections.** Review the scope, approve and finish signing in to start work. Existing connections keep their permissions. Only manual mode requires individual agent grants.
+
+## Agent policy per connection
+
+Under **Connections and access**, select an active connection and open **Agent policy**. Leave the folder blank during pairing to create a dedicated folder under `%USERPROFILE%\Ilson\Workspaces` on approval. Manual pairing without folders creates no agent or file access. Choose at least one folder when turning on a policy for an existing manual connection. The first folder is the base for relative paths. Refresh the client’s tool list to omit the agent ID. Use local absolute paths such as `D:\Projects\app\README.md` for other folders.
+
+- Open **Project instructions** to review the nearest `AGENTS.md` found at a work location. Discovery stops at repository and work folder boundaries and skips drive roots. Once allowed, the instructions accompany a subsequent related tool result. Ilson remembers the choice for that connection and asks again when the file changes. Work can continue while a decision is pending.
+- Under **Edit policy → Project instructions · advanced settings**, you can opt into automatically sending the latest top-level instructions for a folder at initialization without reviewing each version. This defaults to off. Neither option changes file permissions or runs hooks. Ilson skips links and limits UTF-8 text to 8 KiB per file and 16 KiB total.
+- **Execution permissions** select read only, workspace write or full access. Full access covers local NTFS drives verified at review and apply time. File tools still exclude protected folders. Commands run as the current Windows user without automatic elevation or a Windows sandbox. They can access other folders and the network.
+- **Approvals** determine how to handle exceptions. Because Ilson cannot confine arbitrary commands, workspace mode requires approval for each command or denies it.
+
+| Setting | Inside work folders | Outside access and commands |
+|---|---|---|
+| Ask when needed | Allow within mode, ask for writes in read only | Ask unless full access |
+| Always ask | Allow reads, ask for changes | Ask even with full access |
+| Never ask | Allow within mode only | Deny unless full access |
+
+Review exact arguments under **Approval requests**. Approval permits one identical retry by the same session within five minutes of the request. It does not run anything by itself. Pending arguments are stored temporarily in the local state database. Keep secrets out of requests. Requests above 32 KiB or beyond 24 live entries per connection are refused.
+
+Policy mode suspends manual agents and their catalog grants. Disabling it restores any still-valid manual permissions. Review them before turning off full access. Changing a policy may interrupt work and starts a fresh approval queue and operation history.
+
+**Existing and new connections using agent policies follow enabled skills, MCP servers and the harness on this PC.** Use Skills and MCP servers for individual switches and Settings for the harness. Under **Connections and access → Per-connection settings…**, exclude specific items or turn off a group. Excluding items still includes future additions. Reset there to follow all global settings again. Inspect the next `pc_code` invocation with `listGroups()` and `findTools()`. Listing groups starts no server. Reading a skill or invoking an MCP tool follows the command approval rules. Refresh the client tool list or reconnect after harness changes. Exclusions affect the tools Ilson offers. Full-access commands still run with Windows user privileges. Manual grants use only their explicitly assigned copies.
+
+## Manual grants in the manager
+
+In **Connections and access**, select a connection. Enter a folder or use **Choose folder…**. Include the trailing backslash for a whole local NTFS drive such as `D:\`. Ilson file tools exclude protected folders including the installation and server data.
+
+- **Trusted folders · harness…** creates a dedicated agent that can read and write under one folder without running commands. Use **Edit…** to move it or **Stop trusting…** to retire it. The previous folder stays on the connection’s allowed list until removed in the folder and access editor.
+- Turn on **Full access** during pairing or on an existing connection. The first folder becomes the default working directory. After sign-in the displayed agent can read, write and run arbitrary commands as your Windows user, including outside the folder, without administrator elevation. Review the other affected grants before turning full access off.
+- Both options last until revoked. Under **Trusted folders · harness…** you can also turn guidance on or off for that connection or follow the global setting. The next connection or tool list refresh reflects the change. Permissions stay the same.
 
 ## Choose access
 
@@ -23,10 +52,10 @@ Named programs receive their fixed arguments followed by the agent’s arguments
 
 ## Expiry and replacement
 
-- Default lifetime is 12 hours. Maximum is 72 hours for commands or writes and 8,760 hours for read-only files without commands. Choose an explicit short duration for temporary work.
+- Timed grants default to 12 hours. Maximum is 72 hours for commands or writes and 8,760 hours for read-only files without commands. Choose an explicit short duration for temporary work.
 - `reason: "expired"` means access stopped at the time limit. To retire an expired grant permanently, run `grant end` once and recheck its reason. To extend a renewable grant, `grant renew <uuid> <agent> --hours N` retains the rights and operation history.
 
-In the optional Windows manager, open **Access** to review and confirm a **New grant…** or **Retire…** a grant permanently. Use **Reset time…** to change only the expiry and keep the ID. **Change grant…** retires the old ID and issues a new one in a single transaction. Give the remote agent the new ID. The CLI requires separate steps to end a grant and issue another.
+Use **Edit…** on an agent row to change its folder, rights or duration with the same ID. Running tasks may stop and the agent starts a new operation history. Use **Reset period…** to change only the expiry. **Retire…** ends the ID permanently.
 
 For a **madang room worker**, ask the local lead to follow the worker replacement procedure before changing the ID. The room key binding and assignment do not transfer to the new ID.
 
@@ -56,9 +85,9 @@ The rows and fields match `grants --json`. Without `--agent` it lists the grants
 
 ## Change the connection limits
 
-Use **Edit scope…** on the **Scope** tab to change the connection limits. Check the affected grants and running tasks before applying. See [Choose access](#choose-access) for the effects on existing grants.
+Use the folder and access editor to change the connection limits. Check the affected grants and running tasks before applying. See [Choose access](#choose-access) for the effects on existing grants.
 
-Use **Retire…** for one agent. **Revoke connection…** in the danger zone of the **Scope** tab revokes the whole connection and its login tokens. Both open on a review that counts the affected grants and running work.
+Use **Retire…** for one agent. **Connections and access → Delete connection…** removes the connection and its task records. Sign-in and access end immediately. Remaining records are cleaned up after workers exit. Work files, including those in automatically created folders, global settings, skills, MCP and other connections are preserved. Choose **Disconnect…** to keep the history. Reconnecting requires fresh pairing. Use **Show disconnected** to view or delete the record later.
 
 - Add a [reviewed catalog](../CATALOG.md#register-and-grant-access) with `--catalog <label>` in either `named` or `all` mode. Repeat for each selected label. Without a command mode this selects `named`. Explicit `none` excludes catalogs. No mode automatically adds a catalog. In `all`, an unrestricted command still has the Windows user's access, including to other installed programs.
 - `ceiling set` replaces the folder list and rights and retires incompatible grants. Replacing a program can end grants bound to its prior definition. `relabel <uuid> <current-label> <new-label>` changes the display label only.

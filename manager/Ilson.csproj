@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Ilson</AssemblyName>
     <RootNamespace>IlsonManager</RootNamespace>
-    <Version>0.0.7</Version>
+    <Version>0.0.8</Version>
     <AssemblyTitle>Ilson Manager</AssemblyTitle>
     <Product>Ilson Manager</Product>
     <DebugType>embedded</DebugType>

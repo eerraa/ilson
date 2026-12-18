@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { agentPattern, allowed, binding, ceilingFolder, checkedPath, connectionPattern, expired, GrantListing, grantRows, recordClock, renewalBlock, planRetirements } from './grants.ts'
 import { config, displayCode, enrolling, enrollment, hash, openDatabase, routerStatus, stopped, sweep, transaction } from './state.ts'
 import type { Ceiling } from './state.ts'
+import { clearSync } from './sync-store.ts'
+import { readPolicy, resetPolicy } from './policy-store.ts'
+import { rotateGrant, setLasting, untilRevoked } from './grant-life.ts'
 import { composeHarness } from './effort.ts'
 import { harnessEnabled, harnessProfile, harnessRevision, harnessServed, setHarness } from './harness.ts'
 import { readJsonInput } from './management-input.ts'
@@ -78,6 +81,7 @@ function policy(db: DatabaseSync, args: string[], now: () => number, installatio
 
 // Compute once per transaction so the manager can check the exact list before any write.
 export function planCeiling(db: DatabaseSync, connection: string, ceiling: Ceiling) {
+  check(!readPolicy(db,connection),'Disable the connection policy before changing legacy scope')
   const retirements = planRetirements(db, connection, ceiling)
   return {
     affected:retirements.affected,
@@ -105,6 +109,8 @@ export function revokeConnection(db: DatabaseSync, id: string) {
   const result = db.prepare('UPDATE connections SET revoked=1 WHERE id=? AND NOT revoked').run(id)
   check(result.changes === 1, 'Unknown or revoked connection')
   harnessProfile(db, id, 'default')
+  resetPolicy(db,id)
+  clearSync(db,id)
   db.prepare('DELETE FROM tokens WHERE connection=?').run(id)
 }
 
@@ -166,7 +172,8 @@ function lifetime(value: string | undefined, write: boolean, commands: string) {
 }
 
 // Preview and apply share all checks. Commit only the freshly computed plan inside a write transaction.
-export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: string[], installation: string) {
+export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: string[], installation: string,
+                          options:{edit?:boolean, keepUntil?:number, persistent?:boolean} = {}) {
   const { values } = parseArgs({ args, options: {
     folder: { type: 'string' }, write: { type: 'boolean' }, commands: { type: 'string' },
     program: { type: 'string', multiple: true }, catalog: { type: 'string', multiple: true }, hours: { type: 'string' },
@@ -175,6 +182,7 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
     'Expected a connection and an agent id of 1 to 40 lower-case letters, digits or hyphens')
   const live = liveConnection(db, key)
   const connection = String(live.id)
+  if (action !== 'end') check(!readPolicy(db,connection),'Disable the connection policy before changing legacy grants')
   if (action === 'end') {
     check(!Object.keys(values).length, 'Expected grant end <connection> <agent>')
     const [row] = grantRows(db, connection, agent)
@@ -194,6 +202,7 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
     const duration = lifetime(values.hours, !!row.write, row.commands)
     return { row, previous: row, duration, commit(time: number) {
       const expires = time + duration
+      setLasting(db,connection,agent,false)
       recordClock(db, connection, agent, time, expires)
       db.prepare('UPDATE grants SET expires=?, ended=0, reason=NULL WHERE connection=? AND agent=?')
         .run(expires, connection, agent)
@@ -204,8 +213,10 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
   const commands = values.commands ?? (catalog.length ? 'named' : 'none')
   const programs = [...program, ...catalog.map(label => 'catalog-' + label)]
   check(action === 'add' && folder, 'Expected grant add <connection> <agent> --folder <path>')
-  check(!db.prepare('SELECT 1 FROM grants WHERE connection=? AND agent=?').get(connection, agent),
-    'Agent id already used in this connection')
+  const existing = db.prepare('SELECT ended,expires FROM grants WHERE connection=? AND agent=?').get(connection,agent)
+  if (options.edit) {
+    check(existing && !existing.ended && (options.keepUntil === undefined || options.keepUntil === existing.expires),'No open grant')
+  } else check(!existing && options.keepUntil === undefined, 'Agent id already used in this connection')
   checkCommands(commands, write)
   check(!program.length || commands === 'named', 'Use --program with --commands named')
   check(commands !== 'named' || programs.length, 'Use --program or --catalog with --commands named')
@@ -222,11 +233,21 @@ export function planGrant(db: DatabaseSync, [action, key, agent, ...args]: strin
   const { dev, ino } = statSync(root, { bigint: true })
   const row = { root, dev: String(dev), ino: String(ino), write: +write, commands, programs: JSON.stringify(programs) } as const
   return { row, duration, commit(time: number) {
+    const expires = options.keepUntil ?? (options.persistent ? untilRevoked : time + duration)
+    const lasting = expires === untilRevoked
+    if (options.edit) {
+      rotateGrant(db,connection,agent,!lasting || !write ? undefined : commands==='all' ? 'full' : commands==='none' ? 'trust' : undefined)
+      const changed=db.prepare('UPDATE grants SET root=?,dev=?,ino=?,write=?,commands=?,programs=?,created=?,expires=?,journal=0 ' +
+        'WHERE connection=? AND agent=? AND NOT ended')
+        .run(root,row.dev,row.ino,+write,commands,row.programs,time,expires,connection,agent)
+      check(changed.changes===1,'No open grant')
+    } else {
+      db.prepare('INSERT INTO grants (connection,agent,root,dev,ino,write,commands,programs,created,expires) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(connection,agent,root,row.dev,row.ino,+write,commands,row.programs,time,expires)
+    }
     if (programs.length) db.prepare('INSERT INTO flags VALUES (?)').run(binding(connection, agent, programs, ceiling))
-    db.prepare(`INSERT INTO grants (connection,agent,root,dev,ino,write,commands,programs,created,expires)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(connection, agent, root, row.dev, row.ino, +write, commands,
-        row.programs, time, time + duration)
-    recordClock(db, connection, agent, time, time + duration)
+    if (lasting || options.edit) setLasting(db,connection,agent,lasting)
+    if (!lasting && options.keepUntil === undefined) recordClock(db,connection,agent,time,expires)
     return 'Granted ' + connection + '/' + agent
   } }
 }
@@ -359,11 +380,10 @@ async function stateCommand(db: DatabaseSync, command: string, args: string[], n
         const rows = grantRows(db, scope.connection, scope.agent)
         // A single grant won't repeat its SQL. Keep its live-ceiling scan streaming.
         const checks = rows.length > 1 ? new GrantListing(db) : db
-        let expire: StatementSync | undefined
         for (const row of rows) {
           if (row.ended || !expired(checks, row, time)) continue
-          expire ??= db.prepare("UPDATE grants SET ended=1, reason='expired' WHERE connection=? AND agent=?")
-          expire.run(row.connection, row.agent)
+          checks.prepare("UPDATE grants SET ended=1, reason='expired' WHERE connection=? AND agent=?")
+            .run(row.connection, row.agent)
           row.ended = 1
           row.reason = 'expired'
         }
@@ -405,7 +425,7 @@ async function stateCommand(db: DatabaseSync, command: string, args: string[], n
           check(db.prepare('SELECT 1 FROM connections WHERE id=? AND activated AND NOT revoked').get(id),
             'Expected a live connection UUID')
           const profile = harnessProfile(db, id, args.length === 4 ? args[2] : undefined)
-          return JSON.stringify({ connection: id, effort: profile ?? null, harnessEnabled: harnessEnabled(db) })
+          return JSON.stringify({ connection: id, effort: profile ?? null, harnessEnabled: harnessEnabled(db,id) })
         })
       }
       const [mode, format] = args

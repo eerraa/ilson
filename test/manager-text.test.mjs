@@ -171,5 +171,5 @@ test('server, manager, protocol and lockfile share one version', () => {
   for (const file of ['src/router.ts', 'src/worker/mcp-runtime.ts'])
     assert.ok(readFileSync(join(root, file), 'utf8').includes(`version: '${version}'`), `${file} reports another version`)
   for (const file of ['README.md', 'README.ko.md'])
-    assert.ok(readFileSync(join(root, file), 'utf8').includes(`Ilson-${version}-windows-x64.zip`), `${file} names another package`)
+    assert.ok(readFileSync(join(root, file), 'utf8').includes(`Ilson-${version}-portable-windows-x64.zip`), `${file} names another package`)
 })

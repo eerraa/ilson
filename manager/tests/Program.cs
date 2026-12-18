@@ -416,7 +416,7 @@ partial class Checks
         try {
             await Wait(() => window.Refresh.IsEnabled);
             Assert(!File.Exists(file) && !window.Switch.IsEnabled && window.SetupExample.IsVisible &&
-                window.SetupReason.Text.Contains("8795"), "fresh home explains public address without writing settings");
+                window.SetupReason.Text.Contains("24026"), "fresh home explains public address without writing settings");
             Render(window, "first-server");
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;

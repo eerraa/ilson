@@ -92,6 +92,8 @@ test('worker loss, restart, history cap and a retained live command', async t =>
     else process.env.ILSON_HOME = old
     rmSync(home, { recursive: true, force: true })
   })
+  db.exec(`INSERT INTO clients VALUES ('test','Test','[]','none',NULL);
+    INSERT INTO connections (id,client,label,ceiling) VALUES ('private','test','local','{}')`)
   const owner = { incarnation: 'w', grant: { connection: 'private', agent: 'agent' } }
   const mark = await claim(markPrefix(home), 'next')
   t.after(() => mark.close())

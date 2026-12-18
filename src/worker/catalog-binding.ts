@@ -6,9 +6,12 @@ import type { CatalogEntry, ServerSource } from './catalog-types.ts'
 import type { SkillBundle } from './skill-runtime.ts'
 import { fail, hash, size, type Config } from './protocol.ts'
 
+// A PC setting may have no reviewed schema yet. Only these server-owned
+// descriptors use on-demand discovery. Pinned manual catalogs stay unchanged.
+export type LiveTools = { list:string, invoke?:string }
 export type Manifest = {
   format: 1 | 2
-  servers: { source: ServerSource, entries: CatalogEntry[] }[]
+  servers: { source: ServerSource, entries: CatalogEntry[], live?: LiveTools }[]
   bundles: SkillBundle[]
 }
 export type Route = { entry: CatalogEntry, program: string }
@@ -25,7 +28,10 @@ export function entriesOf(manifest: Manifest): CatalogEntry[] {
       throw new Error('Expected one distinct namespace per catalog source')
     }
     seen.add(ns)
-    if ('source' in group) result.push(...group.entries.map(entry => publicEntry(group.source, entry)))
+    if ('source' in group) result.push(...group.entries.map(entry =>
+      group.live && (entry.name===group.live.list || entry.name===group.live.invoke)
+        ? {...entry, reuse:group.source.reuse ? true as const : undefined, png:group.source.png ? true as const : undefined}
+        : publicEntry(group.source, entry)))
     else for (const entry of group.entries) result.push({ ...entry, skill: true })
   }
   if (!result.length || result.length > 1024) throw new Error('Expected 1 to 1024 catalog entries')

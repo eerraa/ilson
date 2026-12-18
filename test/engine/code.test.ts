@@ -702,6 +702,25 @@ test('a held result releases neither stored data nor output when the grant ends'
   } finally { db.close() }
 })
 
+test('revocation after store commit withholds the result and reports a possible change', async t => {
+  const f = await engine(t)
+  const a = await (await f.connect()).add('one', [])
+  await a.ok('pc_code', { script: 'store("x", 3)' })
+  const db = openDatabase()
+  try {
+    a.worker()!.child.stdout.prependListener('data', chunk => {
+      if (chunk.toString().includes('"t":"stored"')) db.prepare('UPDATE grants SET ended=1 WHERE agent=?').run(a.agent)
+    })
+    const reply = await a.call('pc_code', { script: 'store("x", 4); return 4' })
+    assert.deepEqual(Object.keys(reply), ['error'])
+    assert.equal(reply.error.code, 'withheld')
+    const journal = new DatabaseSync(join(a.state, 'journal.db'), { readOnly: true })
+    try {
+      assert.equal(journal.prepare('SELECT snapshot FROM script_store').get()!.snapshot, '{"x":4}')
+    } finally { journal.close() }
+  } finally { db.close() }
+})
+
 test('first-line options are parsed by pi and bounded by the engine', async t => {
   const f = await engine(t, { scriptOutputTokens: 16 })
   const a = await (await f.connect()).add('one', [])

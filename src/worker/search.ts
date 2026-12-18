@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { fileGlob, ignoreGlob } from './glob.ts'
 import { load, prefix } from './files.ts'
-import { checkedOpen, directoryLimit, parts, walk } from './paths.ts'
+import { absoluteName, checkedOpen, directoryLimit, locate, walk } from './paths.ts'
 import { fail, failure, hash, size } from './protocol.ts'
 import type { Args, Call, Config, Result } from './protocol.ts'
 
@@ -131,7 +131,7 @@ function textBlock(data: Buffer, eof: boolean) {
   return { block: block.subarray(0, i), rest: Buffer.alloc(0), invalid: true }
 }
 
-function* lines(config: Config, path: string, match: RegExp, context: number, lastFile: boolean, progress: Progress): Generator<Item> {
+function* lines(config: Config, path: string, shown: string, match: RegExp, context: number, lastFile: boolean, progress: Progress): Generator<Item> {
   let offset = 0, number = 0, carry: Buffer = Buffer.alloc(0), cut = false
   type Context = { text: string, clipped: boolean }
   const before: Context[] = []
@@ -141,7 +141,7 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
   function take(atEnd: boolean): Item {
     const { line, text, at, hitBytes, truncated, before, after } = pending.shift()!
     const last = lastFile && atEnd && !pending.length
-    const value: Result = { path, line, text, ...(truncated && { truncated }) }
+    const value: Result = { path: shown, line, text, ...(truncated && { truncated }) }
     function contexts(limit: number) {
       delete value.contextTruncated
       function show(part: Context) {
@@ -229,7 +229,7 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
     const { block, rest, invalid } = textBlock(partial.length ? Buffer.concat([partial, data]) : data, eof)
     partial = rest
     // Report the stop as soon as it is known, even if an earlier hit fills the page.
-    if (invalid) yield { nonText: path }
+    if (invalid) yield { nonText: shown }
     const length = block.length
     for (let i = 0; i < length;) {
       const nl = block.indexOf(10, i)
@@ -239,7 +239,7 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
       cut ||= keep < end - i
       if (nl < 0) break
       consume(true)
-      if (cut) yield { cut: { path, line: number } }
+      if (cut) yield { cut: { path: shown, line: number } }
       cut = false
       if (pending[0]?.after.length === context) {
         yield take(nl + 1 === length && (eof || invalid))
@@ -251,7 +251,7 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
     if (eof) {
       if (carry.length) {
         consume(false)
-        if (cut) yield { cut: { path, line: number } }
+        if (cut) yield { cut: { path: shown, line: number } }
       }
       break
     }
@@ -261,14 +261,23 @@ function* lines(config: Config, path: string, match: RegExp, context: number, la
   progress.release = undefined
 }
 
-function* search(config: Config, args: Search, progress: Progress): Generator<Item> {
+function* search(scope: Config, args: Search, progress: Progress): Generator<Item> {
   const grep = 'literal' in args
   const filter = grep ? fileGlob(args.glob ?? '**', 'glob') : fileGlob(args.pattern, 'pattern')
   const match = grep ? matcher(args) : undefined
   // Interpret one final separator as a directory requirement. Keep the original path in the cursor key.
-  const directoryOnly = /[\\/]$/.test(args.path)
-  const start = parts(directoryOnly ? args.path.slice(0, -1) : args.path)
-  if (directoryOnly && !start.length) fail('refused_path', 'Use "." for root')
+  // The separator of a drive root such as D:\ names the root itself.
+  const directoryOnly = /[\\/]$/.test(args.path) && !/^[A-Za-z]:[\\/]$/.test(args.path)
+  const named = directoryOnly ? args.path.slice(0, -1) : args.path
+  if (directoryOnly && /[\\/]$/.test(named)) fail('refused_path', 'Invalid path component')
+  // An absolute start selects one authorized root. The whole search, ignore files included, then runs
+  // from that root as if it were the assigned folder, and reports absolute names.
+  const place = locate(scope, named)
+  const start = place.names
+  if (directoryOnly && !start.length && !place.absolute) fail('refused_path', 'Use "." for root')
+  const { policyRoots: _, ...plain } = scope
+  const config: Config = { ...plain, root: place.box.root, rootId: place.box.rootId, exclusions: place.box.exclusions }
+  const shown = (path: string) => place.absolute ? absoluteName(place.box, path === '.' ? [] : path.split('/')) : path
   const base = start.join('/') || '.'
   const root = walk(config, base)
   if (directoryOnly && !root.stat.isDirectory()) fail('refused_path', 'Expected a directory')
@@ -286,8 +295,8 @@ function* search(config: Config, args: Search, progress: Progress): Generator<It
     if (!dir) {
       if (!filter(local)) return
       // All ancestors have already enumerated their children. No lookahead on a full page.
-      if (match && 'context' in args) yield* lines(config, path, match, args.context, retained === 0, progress)
-      else yield { value: path, last: retained === 0 }
+      if (match && 'context' in args) yield* lines(config, path, shown(path), match, args.context, retained === 0, progress)
+      else yield { value: shown(path), last: retained === 0 }
       return
     }
     const ignore = rules(config, path, inherited)
@@ -335,9 +344,10 @@ export async function find(config: Config, args: Search, call: Call) {
   const items: (string | Result)[] = []
   const skippedLines: NonNullable<Item['cut']>[] = []
   const nonText: string[] = []
-  const result = { [grep ? 'matches' : 'files']: items, nextCursor: randomUUID() as string | null }
+  const nextCursor: string = randomUUID()
   let visited = 0, scanned = page.progress.verify?.(true) ?? 0
-  const answer = (stopReason: string) => ({ ...result, stopReason,
+  const answer = (stopReason: string) => ({
+    [grep ? 'matches' : 'files']: items, nextCursor: stopReason === 'end' ? null : nextCursor, stopReason,
     ...(nonText.length && { incomplete: true, nonText }),
     ...(skippedLines.length && { incomplete: true, linesCut: skippedLines.length, skippedLines }),
   })
@@ -360,7 +370,7 @@ export async function find(config: Config, args: Search, call: Call) {
     }
     if (!page.pending) {
       const step = page.iterator.next()
-      if (step.done) return { ...answer('end'), nextCursor: null }
+      if (step.done) return answer('end')
       scanned += step.value.bytes ?? 0
       visited += step.value.visited ?? 0
       if (!step.value.cut && !step.value.nonText && step.value.value === undefined) continue
@@ -371,7 +381,7 @@ export async function find(config: Config, args: Search, call: Call) {
     if (stopped && !nonText.length) total += size({ incomplete: true, nonText: [] })
     if (page.pending.last) {
       items.push(value!)
-      const final = { ...answer('end'), nextCursor: null }
+      const final = answer('end')
       if (size(final) <= config.limits.answerBytes) {
         page.iterator.return(undefined)
         return final
@@ -395,6 +405,6 @@ export async function find(config: Config, args: Search, call: Call) {
     pages.delete(oldest)
   }
   page.progress.release?.(page.pending)
-  pages.set(result.nextCursor!, page)
+  pages.set(nextCursor, page)
   return answer(stopReason)
 }

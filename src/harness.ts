@@ -2,9 +2,27 @@ import { discoveryGuide, efforts } from './effort.ts'
 export { verificationGuide } from './effort.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
-// Optional guidance only. No tool, permission or job state depends on this flag.
+// Optional guidance only. No tool, permission or job state depends on these preferences.
 // Absence means on, including homes created before this preference existed.
-export function harnessEnabled(db: DatabaseSync) {
+// A connection's own on or off choice, stored by connection UUID, overrides the global one.
+const modeKey = (connection: string) => 'harness-mode:' + connection
+export type HarnessMode = 'default' | 'on' | 'off'
+
+export function harnessMode(db: DatabaseSync, id: string): HarnessMode {
+  const value = db.prepare('SELECT value FROM numbers WHERE name=?').get(modeKey(id))?.value
+  return value === 1 ? 'on' : value === 0 ? 'off' : 'default'
+}
+
+export function setHarnessMode(db: DatabaseSync, id: string, mode: HarnessMode) {
+  if (mode === 'default') db.prepare('DELETE FROM numbers WHERE name=?').run(modeKey(id))
+  else if (mode === 'on' || mode === 'off')
+    db.prepare('INSERT OR REPLACE INTO numbers VALUES (?,?)').run(modeKey(id), mode === 'on' ? 1 : 0)
+  else throw new Error('Invalid harness mode')
+}
+
+export function harnessEnabled(db: DatabaseSync, id?: string) {
+  const mode = id === undefined ? 'default' : harnessMode(db, id)
+  if (mode !== 'default') return mode === 'on'
   return !db.prepare("SELECT 1 FROM flags WHERE name='harness-off'").get()
 }
 
@@ -61,5 +79,12 @@ export function harnessProfile(db: DatabaseSync, id: string, value?: string) {
 }
 
 export function connectionGuide(db: DatabaseSync, id: string) {
-  return harnessEnabled(db) ? discoveryGuide(harnessProfile(db, id)) : ''
+  return harnessEnabled(db, id) ? discoveryGuide(harnessProfile(db, id)) : ''
+}
+
+export function initializeGuide(db: DatabaseSync, id: string) {
+  const guide = connectionGuide(db, id)
+  if (!guide) return
+  return 'Stay in approved scope. Stop on denial. Inspect root, edit, test and verify results. ' +
+    'If uncertain, check files or pc_job before retrying with identical op and args. ' + guide
 }

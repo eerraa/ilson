@@ -78,7 +78,7 @@ export function composeHarness(raw: unknown, enabled = true, now = Date.now()) {
   const parsed = options.safeParse(raw)
   if (!parsed.success || !epoch.safeParse(now).success) throw new Error('Invalid harness settings')
   const input = parsed.data
-  const { previous: prev, event } = input
+  const { previous: prev, event, goal, completion } = input
   const spawn = event === 'child'
   if (!prev && (spawn || event === 'step')) throw new Error('Expected a prior checkpoint')
   const child = spawn || !!prev?.child
@@ -88,56 +88,55 @@ export function composeHarness(raw: unknown, enabled = true, now = Date.now()) {
     (spawn ? input.roleEffort : undefined) ?? input.effort ?? (spawn ? input.childDefault : undefined) ??
     prev?.selected ?? input.modelDefault
   const { selected, active } = resolve(input, requested)
-  const fresh = !prev || spawn || event === 'compact' || event === 'resume'
-  const reset = fresh || !prev?.enabled
-  const canPin = input.pinRequest && !fresh && prev &&
-    (!input.available || input.available.includes(prev.request === 'disabled' ? 'persistent' : prev.request))
-  const request = canPin ? prev.request : active
+  const restoring = event === 'compact' || event === 'resume'
+  const retained = spawn || restoring ? undefined : prev
+  const canPin = input.pinRequest && retained &&
+    (!input.available || input.available.includes(retained.request === 'disabled' ? 'persistent' : retained.request))
   const delegate = !input.allowDelegation || restricted || collaboration === 'plan' ? 'none'
     : selected === 'ultra' ? 'proactive' : 'explicit'
   const persistent = enabled && collaboration !== 'plan' && selected === 'persistent'
-  let budgetStart: number | null = null
-  if (persistent && !restricted) {
-    const old = event === 'step' || event === 'compact' ? prev?.budgetStart : null
-    budgetStart = old != null && now >= old && now - old < 43_200_000 ? old : now
-  }
+  const oldStart = event === 'step' || event === 'compact' ? prev?.budgetStart : null
+  const budgetStart = !persistent || restricted ? null
+    : oldStart != null && now >= oldStart && now - oldStart < 43_200_000 ? oldStart : now
   const state = checkpoint.parse({ selected, active, mode: collaboration, delegation: delegate,
-    request, budgetStart, restricted, child, enabled })
+    request: canPin ? retained.request : active, budgetStart, restricted, child, enabled })
+  const window = budgetStart === null ? undefined
+    : { deadline: budgetStart + 86_400_000, refreshAt: budgetStart + 43_200_000 }
+  const next = completion === 'blocked' || goal === 'blocked' ? 'blocked'
+    : !enabled ? 'host' : completion === 'verified' ? 'finish'
+    : completion === 'missing' || goal === 'active' ? 'continue' : 'work'
   const instructions: string[] = []
-  const blocked = input.completion === 'blocked' || input.goal === 'blocked'
-  const again = !blocked && (input.completion === 'missing' ||
-    (input.goal === 'active' && input.completion !== 'verified'))
+  const shown = retained?.enabled ? retained : undefined
   if (enabled) {
-    if (reset) {
+    if (!shown) {
       const base = input.base?.explicit ?? input.base?.saved ?? input.base?.model
       if (base) instructions.push(base)
       instructions.push(verificationGuide)
     }
-    if (reset || prev?.mode !== collaboration) instructions.push(collaboration === 'plan'
+    if (shown?.mode !== collaboration) instructions.push(collaboration === 'plan'
       ? 'Plan only. Inspect within scope and propose a verifiable plan without making changes.'
       : 'Execution mode. Complete the authorized task and verify the result.')
     for (const note of [input.collaboration?.instructions, input.role, input.approval, input.review]) if (note) instructions.push(note)
     if (input.delegationGuide && delegate !== 'none') instructions.push(input.delegationGuide)
-    else if (reset || prev?.delegation !== delegate) instructions.push(delegate === 'proactive' ? proactive
+    else if (shown?.delegation !== delegate) instructions.push(delegate === 'proactive' ? proactive
       : delegate === 'explicit' ? 'Delegate only when explicitly requested and permitted.' : 'Do not delegate.')
-    if (persistent && (reset || prev?.selected !== selected || prev.mode === 'plan')) instructions.push(input.persistentGuide ?? persist)
-    if (!persistent && !reset && prev?.selected === 'persistent' && prev.mode !== 'plan') instructions.push('End persistent follow-up for this task.')
-    if (budgetStart !== null && (reset || prev?.budgetStart !== budgetStart || event === 'turn')) {
+    const wasPersistent = shown?.selected === 'persistent' && shown.mode !== 'plan'
+    if (persistent !== wasPersistent) instructions.push(persistent
+      ? input.persistentGuide ?? persist : 'End persistent follow-up for this task.')
+    if (window && (shown?.budgetStart !== budgetStart || event === 'turn')) {
       instructions.push('Review remaining work before finishing. The renewable planning window ends at ' +
-        new Date(budgetStart + 86_400_000).toISOString() + '. Respect earlier limits and permissions.')
-    } else if (budgetStart === null && !reset && prev?.budgetStart != null) {
+        new Date(window.deadline).toISOString() + '. Respect earlier limits and permissions.')
+    } else if (!window && shown?.budgetStart != null) {
       instructions.push('The previous planning window no longer applies.')
     }
-    if (event === 'resume' || event === 'compact') instructions.push(recovery)
-    if (again) instructions.push(audit)
-  } else if (!fresh && prev?.enabled) {
+    if (restoring) instructions.push(recovery)
+    if (next === 'continue') instructions.push(audit)
+  } else if (shown) {
     instructions.push('End previous Ilson guidance and planning window. Host requirements still apply.')
   }
   return {
     state, instructions,
-    ...(canPin && prev.active !== active && { configurationUpdate: { reasoning: { effort: active } } }),
-    ...(budgetStart !== null && { deadline: budgetStart + 86_400_000, refreshAt: budgetStart + 43_200_000 }),
-    next: blocked ? 'blocked' : !enabled ? 'host' : again ? 'continue'
-      : input.completion === 'verified' ? 'finish' : 'work',
+    ...(canPin && retained.active !== active && { configurationUpdate: { reasoning: { effort: active } } }),
+    ...window, next,
   }
 }

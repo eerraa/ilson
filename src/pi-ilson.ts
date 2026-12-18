@@ -1,6 +1,7 @@
 // Bind Pi to one authenticated Ilson connection and one grant. The caller supplies
 // its MCP transport. The bridge has no credential store or command runner of its own.
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
+import { piGuidance } from './pi-guidance.ts'
 import { z } from 'zod'
 import { hash, schemas } from './worker/protocol.ts'
 import type { Tool } from './agents.ts'
@@ -24,7 +25,7 @@ export async function ilsonTools(rpc: Rpc, agent: string, allow: readonly Tool[]
     const { agent: selector, ...args } = properties
     if (!selector) throw new Error('Missing grant selector')
     return {
-      name, label: name, description: tool.description,
+      name, label: name, description: tool.description, ...piGuidance(name),
       parameters: { ...rest, properties: args, required: required?.filter(k => k !== 'agent') } as ToolDefinition['parameters'],
       async execute(_, params, signal) {
         const result = response.parse(await rpc('tools/call', { name, arguments: { ...params as object, agent } }, signal))
@@ -37,25 +38,55 @@ export async function ilsonTools(rpc: Rpc, agent: string, allow: readonly Tool[]
   })
 }
 
-// Pin the job ID returned to the host by the assigned check. A successful command
-// selected by the model is not a substitute for it. A compact receipt may lack files.
-export async function checkEvidence(rpc: Rpc, agent: string, op: string, job: string, required: readonly string[]) {
+type Build = { op: string, job: string, required: readonly string[], artifacts: readonly string[] }
+
+// Pin both jobs directly: a check can have no buildWarning once the producer
+// falls outside the last 32 declarations. Never substitute a newer build.
+export async function checkEvidence(rpc: Rpc, agent: string, op: string, job: string, required: readonly string[], build?: Build) {
   // Tool binding does not need the job validators. Load them before taking the live snapshot.
   const { jobOutputs } = await import('./worker/job-outputs.ts')
-  const reply = response.parse(await rpc('tools/call', { name: 'pc_job', arguments: { agent, op, waitSeconds: 0 } }))
-  const text = reply.content[0]
   const missing = { revision: '', op, status: 'missing' as const }
-  if (reply.isError || text?.type !== 'text') return { ...missing, status: 'blocked' as const }
-  const result = jobOutputs.pc_exec.parse(JSON.parse(text.text))
-  if (job !== result.job) return missing
-  if (result.interrupted || result.status === 'unknown' || result.status === 'running')
-    return { ...missing, status: 'interrupted' as const }
-  if (result.status !== 'exited' || result.code !== 0) return { ...missing, status: 'failed' as const }
-  const { inputs, outputs } = result
-  const files = inputs?.files
-  if (!required.length || !files || inputs.state !== 'match' || inputs.buildWarning ||
-      (outputs && outputs.state !== 'match') || required.some(path => !files.some(f => f.path === path && f.state === 'match')))
-    return missing
-  const revision = hash(JSON.stringify(files))
+
+  function complete(files?: { path: string, version?: string, state: string }[]) {
+    return !!files?.length && new Set(files.map(f => f.path)).size === files.length &&
+      files.every(f => f.path && f.state === 'match' && /^[0-9a-f]{64}$/.test(f.version ?? ''))
+  }
+
+  async function snapshot(operation: string, id: string, paths: readonly string[]) {
+    const reply = response.parse(await rpc('tools/call', { name: 'pc_job', arguments: { agent, op: operation, waitSeconds: 0 } }))
+    const text = reply.content[0]
+    if (reply.isError || text?.type !== 'text') return { ...missing, status: 'blocked' as const }
+    let result
+    try { result = jobOutputs.pc_exec.parse(JSON.parse(text.text)) }
+    catch (error) {
+      if (!build) throw error
+      return missing
+    }
+    if (result.job !== id || (build && (!id || !operation))) return missing
+    if (result.interrupted || result.status === 'unknown' || result.status === 'running')
+      return { ...missing, status: 'interrupted' as const }
+    if (result.status !== 'exited' || result.code !== 0) return { ...missing, status: 'failed' as const }
+    const { inputs, outputs } = result
+    const files = inputs?.files
+    if (!paths?.length || !files || inputs.state !== 'match' || inputs.buildWarning ||
+        (outputs && outputs.state !== 'match') || paths.some(path => !files.some(f => f.path === path && f.state === 'match')))
+      return missing
+    if (build && (result.truncated || !complete(files) || (outputs && !complete(outputs.files)))) return missing
+    return { status: 'matched' as const, op: operation, job: id, required: paths, inputs: files, outputs: outputs?.files }
+  }
+
+  // A grant can admit just one call at a time. Never make one receipt block the other.
+  const check = await snapshot(op, job, required)
+  const producer = build && await snapshot(build.op, build.job, build.required)
+  if (check.status !== 'matched' || (producer && producer.status !== 'matched')) {
+    // A check's warning must not hide a failed or interrupted build.
+    const status = (['blocked', 'interrupted', 'failed'] as const).find(s => check.status === s || producer?.status === s)
+    return status ? { ...missing, status } : missing
+  }
+  if (build && (!build.artifacts?.length || build.op === op || build.job === job || build.artifacts.some(path => {
+    const version = producer?.outputs?.find(f => f.path === path)?.version
+    return !version || version !== check.inputs.find(f => f.path === path)?.version
+  }))) return missing
+  const revision = hash(JSON.stringify(build ? { producer, artifacts: build.artifacts, check } : check.inputs))
   return { revision, checked: revision, op, status: 'passed' as const }
 }

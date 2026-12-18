@@ -82,6 +82,9 @@ export function buildCatalog(core: (DiscoveryTool & { overviewInput?: Schema })[
       namespaces.push({ name: namespace, description: summary,
         instructions: 'Call tools.mcp__' + namespace + '__<name>({op,input}). Use a unique op per action. ' +
           'Keep op and input unchanged on retry. Check error before using value. Keep job for pc_job.' +
+          (entry.skill ? ' Read SKILL.md with input {}. Use listed {path,version} for resources. ' +
+            'Pass nextListCursor as cursor with list:true, then follow nextCursor for each list or file. ' +
+            'Use a fresh op per page. References and dependencies grant no permissions.' : '') +
           (entry.reuse ? ' For stateful steps pass expectedSession from the previous result.session. Preserve it on retry. On session_lost recheck live state with a fresh op.' : '') })
     } else if (summaries.get(namespace) !== summary) throw new Error('Conflicting summaries for ' + namespace)
     tools.push(declaration(name, entry))

@@ -1,0 +1,392 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer, request, type Server } from 'node:http'
+import { listenLocal, managerPort, preferredPort, startWebManager } from '../src/web-manager.ts'
+import { registration, setup } from './fixture.ts'
+import { engine } from './engine/fixture.ts'
+
+async function manager(t: import('node:test').TestContext, idle?: number, port?: number) {
+  const session = await startWebManager(idle, undefined, port === undefined ? {} : { port })
+  t.after(async () => { session.close(); await session.closed })
+  const { origin, hash, hostname } = new URL(session.url)
+  assert.equal(hostname, '127.0.0.1')
+  const headers = { origin, authorization: 'Bearer ' + hash.slice(1), 'content-type': 'application/json' }
+  const post = (body: object, extra = {}) => fetch(origin + '/api', {
+    // A previous fixture may have just closed a session on the same preferred port.
+    method:'POST', headers:{ ...headers, connection:'close', ...extra }, body:JSON.stringify(body),
+  })
+  const call = async (op: string, step?: string, input?: object) => {
+    const res = await post({ op, step, input })
+    assert.equal(res.status, 200, op)
+    const result = await res.json() as { ok:boolean, value:any }
+    assert.equal(result.ok, true)
+    return result.value
+  }
+  const apply = async (op: string, input: object) => {
+    const plan = await call(op, 'preview', input)
+    assert.equal(plan.status, 'ok')
+    assert.equal((await call(op, 'apply', { ...input, revision:plan.revision })).status, 'ok')
+  }
+  return { session, origin, headers, call, post, apply }
+}
+
+test('local UI is static and each management session requires its own origin and secret', async t => {
+  const a = await manager(t), b = await manager(t)
+  const response = await fetch(a.origin)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.match(response.headers.get('content-security-policy')!, /frame-ancestors 'none'/)
+  assert.ok(!(await response.text()).includes(a.headers.authorization.slice(7)))
+  for (const path of ['/api', '/src/cli.ts', '/node.exe', '/config.json', '/%2e%2e%2fpackage.json'])
+    assert.equal((await fetch(a.origin + path)).status, 404)
+  for (const bad of [{ origin:b.origin }, { authorization:b.headers.authorization }, { origin:'null' },
+    { authorization:'' }, { 'sec-fetch-site':'cross-site' }]) {
+    assert.equal((await a.post({ op:'close' }, bad)).status, 403)
+  }
+  const rebound = await new Promise<number | undefined>((resolve, reject) => {
+    request(a.origin + '/api', { method:'POST', headers:{ ...a.headers, host:'other.invalid' } }, res => {
+      res.resume()
+      resolve(res.statusCode)
+    }).on('error', reject).end('{"op":"close"}')
+  })
+  assert.equal(rebound, 403)
+  assert.equal((await a.post({ op:'close' }, { 'content-type':'text/plain' })).status, 415)
+  assert.equal((await a.post({ op:'cli', args:['up'] })).status, 400)
+  assert.equal((await a.post({ op:'connection', step:'exec' })).status, 400)
+  const invalid = await a.post({ op:'setHarness', input:{ enabled:'private-value' } })
+  assert.equal(invalid.status, 400)
+  assert.doesNotMatch(await invalid.text(), /private-value/)
+  assert.equal(await a.call('close'), true)
+  await a.session.closed
+  assert.equal(await b.call('close'), true)
+})
+
+test('web enrollment keeps approval codes private and binds decisions to the exact pending request', async t => {
+  const f = await setup(t, false, undefined, { shells:{ powershell:null, bash:null } }, false, Date.now)
+  const { call } = await manager(t)
+  const inspect = () => call('connection', 'inspect', { action:'inspect' })
+  const apply = async (input: object) => {
+    const plan = await call('connection', 'preview', input)
+    assert.equal(plan.status, 'ok')
+    return call('connection', 'apply', { ...input, revision:plan.revision })
+  }
+  assert.equal((await apply({ action:'open' })).applied, true)
+  const result = await f.post('/register', JSON.stringify({ ...registration,
+    token_endpoint_auth_method:'none' }), { 'Content-Type':'application/json' })
+  assert.equal(result.status, 201)
+  const { client_id } = await result.json() as { client_id:string }
+  const first = await f.attempt(client_id)
+  const summary = await inspect()
+  assert.ok(!JSON.stringify(summary).includes(first.code))
+  assert.equal((await apply({ action:'deny', key:summary.items[0].key })).applied, true)
+  assert.equal(await first.status(), 'denied')
+  const second = await f.attempt(client_id)
+  const folder = join(f.root, 'documents')
+  mkdirSync(folder)
+  const approve = { action:'approve', code:second.code, label:'demo', folders:[folder], commands:'none', write:false }
+  const plan = await call('connection', 'preview', approve)
+  assert.equal(plan.status, 'ok')
+  assert.ok(!JSON.stringify(plan).includes(second.code))
+  const changed = { ...approve, revision:plan.revision, write:true }
+  assert.equal((await call('connection', 'apply', changed)).status, 'stale')
+  assert.equal(await second.status(), 'pending')
+  assert.equal((await apply(approve)).applied, true)
+  assert.equal(await second.status(), 'approved')
+  assert.equal((await inspect()).until, null)
+  assert.equal((await call('inventory'))[0].grants.length, 0)
+})
+
+test('web preview, stale apply, grant, RPC and close use the same isolated Ilson home', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  const { call, session } = await manager(t)
+  assert.equal((await call('status')).router.live, true)
+  const [connection] = await call('inventory')
+  const { key } = connection
+  assert.equal(connection.label, c.label)
+  assert.equal((await call('connection', 'inspect', { action:'details', key })).status, 'ok')
+  const add = { action:'add', key, agent:'webreader', folder:f.project,
+    commands:'none', catalogs:[], programs:[], write:false, hours:1 }
+  const review = await call('grant', 'preview', add)
+  assert.equal(review.status, 'ok')
+  assert.equal((await call('inventory'))[0].grants.length, 0)
+  const apply = { ...add, revision:review.revision }
+  assert.notEqual((await call('grant', 'apply', { ...apply, write:true })).status, 'ok')
+  assert.equal((await call('inventory'))[0].grants.length, 0)
+  assert.equal((await call('grant', 'apply', apply)).status, 'ok')
+  assert.notEqual((await call('grant', 'apply', apply)).status, 'ok')
+  const reader = c.client(add.agent)
+  const { folder } = await reader.ok('pc_read', { path:'.' })
+  assert.equal(folder, f.project)
+  await reader.error('pc_write', { op:'no', path:'blocked.txt', content:'blocked', mode:'create' }, 'denied')
+  assert.equal((await call('setHarness', undefined, { enabled:false })).harnessEnabled, false)
+  assert.equal((await call('status')).harnessEnabled, false)
+  assert.ok(Array.isArray((await call('activity', 'inspect')).rows))
+  await call('close')
+  await session.closed
+  assert.equal((await reader.ok('pc_read', { path:'test.txt' })).text, 'original')
+})
+
+test('a reviewed skill stays hidden until the web owner grants its catalog', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  const { call, apply } = await manager(t)
+  const [{ key }] = await call('inventory')
+  const root = join(f.root, 'skills')
+  const path = join(root, 'demo', 'SKILL.md')
+  mkdirSync(join(root, 'demo'), { recursive:true })
+  const skill = '---\ndescription: Prepare invoices.\n---\nRead reviewed data only.'
+  writeFileSync(path, skill)
+  const base = { key, label:'manuals' }
+  const source = { root, namespace:'skills' }
+  const list = await call('wizard', 'skills-list', { ...base, source })
+  assert.deepEqual(list.names, ['demo'])
+  const selection = { ...base, source, selected:list.names }
+  const first = await call('wizard', 'skills-review', selection)
+  assert.equal(first.status, 'ok')
+  const file = join(f.root, 'reviewed.json')
+  const checked = { ...selection, revision:first.revision, file }
+  writeFileSync(path, skill + ' changed')
+  assert.equal((await call('wizard', 'skills-check', checked)).status, 'skills-changed')
+  writeFileSync(path, skill)
+  const review = await call('wizard', 'skills-review', selection)
+  assert.equal((await call('wizard', 'skills-check', { ...checked, revision:review.revision })).status, 'ok')
+  writeFileSync(file, review.json, { flag:'wx' })
+  await apply('catalog', { ...base, action:'add', file, digest:review.digest })
+  const plain = await c.add('plain', [])
+  assert.equal((await plain.ok('pc_code', { script:'return await listGroups()' })).value.total, 0)
+  await apply('grant', { key, agent:'reader', action:'add', folder:f.project,
+    commands:'named', catalogs:[base.label], programs:[], write:false, hours:1 })
+  const read = await c.client('reader').ok('pc_code', { script:
+    'const [hit]=await findTools("invoices",{namespace:"skills"});' +
+    'const doc=await tools[hit.name]({op:"read",input:{}});return doc.error??doc.value.text' })
+  assert.equal(read.value, skill)
+})
+
+test('web MCP discovery exposes only selected tools and never starts the server for lookup', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  const { call, apply } = await manager(t)
+  const [{ key }] = await call('inventory')
+  const cwd = join(f.root, 'stdio')
+  mkdirSync(cwd)
+  const source = { namespace:'sample', summary:'Sample operations', command:process.execPath,
+    args:[join(import.meta.dirname, 'mcp-stdio.fixture.mjs'), 'synthetic-stdio', 'ok'], cwd }
+  const base = { key, label:'example' }
+  const found = await call('wizard', 'discover', { ...base, source })
+  assert.equal(found.status, 'ok')
+  assert.ok(found.tools.length > 1)
+  const starts = () => readFileSync(join(cwd, 'events.txt'), 'utf8').split('\n').filter(s => s === 'start').length
+  assert.equal(starts(), 1)
+  const manifest = await call('wizard', 'review', { ...base, source, tools:found.tools, selected:['read-text'] })
+  assert.equal(manifest.status, 'ok')
+  const { file, digest } = await call('library', 'install', { ticket:manifest.ticket })
+  assert.equal(digest, manifest.digest)
+  assert.equal(readFileSync(file, 'utf8'), manifest.json)
+  await apply('catalog', { ...base, action:'add', file, digest:manifest.digest })
+  await apply('grant', { key, agent:'reader', action:'add', folder:f.project,
+    commands:'named', catalogs:[base.label], programs:[], write:false, hours:1 })
+  const reader = c.client('reader')
+  const menu = await reader.ok('pc_code', { script:'return await findTools({namespace:"sample"})' })
+  assert.deepEqual(menu.value.map((item: {name:string}) => item.name), ['mcp__sample__read_text'])
+  assert.equal(starts(), 1)
+  const result = await reader.ok('pc_code', { script:
+    'const r=await tools.mcp__sample__read_text({op:"invoke",input:{label:"demo"}});return r.error??r.value' })
+  assert.equal(result.value, 'value\ndemo')
+  assert.equal(starts(), 2)
+})
+
+test('standalone skill installs copy exactly reviewed data and protect registered copies', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const { call, apply, post } = await manager(t)
+  const other = await manager(t)
+  const root = join(f.root, 'incoming')
+  const folder = join(root, 'notes')
+  const resource = join(folder, 'references', 'info.txt')
+  mkdirSync(join(folder, 'references'), { recursive:true })
+  mkdirSync(join(folder, 'agents'))
+  writeFileSync(join(folder,'SKILL.md'), 'Portable notes')
+  writeFileSync(join(folder,'agents/openai.yaml'), 'dependencies:\n  - type: mcp\n    value: docs\n    url: https://private.invalid\n')
+  writeFileSync(join(folder,'.env'), 'not for sharing')
+  writeFileSync(resource, 'reviewed text')
+  const base = { key:null, label:'docs', source:{ root, namespace:'notes' } }
+  const selection = { ...base, selected:(await call('wizard','skills-list',base)).names }
+  const review = () => call('wizard','skills-review',selection)
+  const first = await review()
+  const install = (ticket:string) => call('library','install',{ ticket })
+  assert.equal((await other.call('library','install',{ticket:first.ticket})).status, 'stale')
+  writeFileSync(resource,'changed')
+  assert.equal((await install(first.ticket)).status, 'skills-changed')
+  assert.deepEqual((await call('library','list')).items, [])
+  writeFileSync(resource, 'reviewed text')
+  const plan = await review()
+  const result = await install(plan.ticket)
+  assert.equal(result.status,'ok')
+  assert.equal((await install(plan.ticket)).status, 'stale')
+  renameSync(root, root+'-moved')
+  const [item] = (await other.call('library','list')).items
+  assert.equal(item.file,result.file)
+  assert.equal(item.inUse,false)
+  const { bundles:[copy] } = JSON.parse(readFileSync(item.file,'utf8'))
+  assert.equal(existsSync(join(copy.root,'notes/.env')),false)
+  assert.doesNotMatch(readFileSync(join(copy.root,'notes/agents/openai.yaml'),'utf8'),/private/)
+  assert.deepEqual(copy.skills[0].snapshot.mcp,['docs'])
+  const target = {id:item.id,digest:item.digest}
+  assert.equal((await post({op:'library',step:'remove',input:{...target,id:'../'}})).status,400)
+  assert.equal((await call('library','remove',{...target,digest:'0'.repeat(64)})).status,'stale')
+  const c = await f.connect()
+  const [{key}] = await call('inventory')
+  await apply('catalog',{key,action:'add',label:item.label,file:item.file,digest:item.digest})
+  assert.equal((await call('library','remove',target)).status,'in-use')
+  const reader = await c.add('reader',['--catalog','docs'])
+  const { value } = await reader.ok('pc_code',{script:
+    'const r=await tools.mcp__notes__notes({op:"get",input:{path:"references/info.txt"}});return r.error??r.value.text' })
+  assert.equal(value,'reviewed text')
+  await f.run('grant','end',c.label,'reader')
+  await apply('catalog',{key,action:'remove',label:item.label})
+  assert.equal((await call('library','remove',target)).status,'ok')
+  assert.equal(existsSync(item.file),false)
+  assert.equal(existsSync(join(root+'-moved','notes/SKILL.md')),true)
+})
+
+test('an idle session stops accepting requests', { timeout:5000 }, async t => {
+  const { session, origin } = await manager(t, 50)
+  await session.closed
+  await assert.rejects(fetch(origin))
+})
+
+// Port tests use their own empty Ilson home and never assume 24025 is free on this machine.
+function isolatedHome(t: import('node:test').TestContext, settings?: object) {
+  const previous = process.env.ILSON_HOME
+  const root = mkdtempSync(join(tmpdir(), 'ilson-port-'))
+  process.env.ILSON_HOME = join(root, 'home')
+  mkdirSync(process.env.ILSON_HOME)
+  if (settings) writeFileSync(join(process.env.ILSON_HOME, 'config.json'), JSON.stringify(settings))
+  t.after(() => {
+    if (previous === undefined) delete process.env.ILSON_HOME
+    else process.env.ILSON_HOME = previous
+    rmSync(root, { recursive:true, force:true, maxRetries:3 })
+  })
+  return process.env.ILSON_HOME
+}
+
+async function occupy(t: import('node:test').TestContext, port: number) {
+  const blocker = createServer()
+  try {
+    await new Promise<void>((ready, reject) => blocker.once('error', reject).listen(port, '127.0.0.1', ready))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' && (error as NodeJS.ErrnoException).code !== 'EACCES') throw error
+    return undefined
+  }
+  t.after(() => new Promise<void>(done => blocker.close(() => done())))
+  return blocker
+}
+
+const portOf = (url: string) => Number(new URL(url).port)
+
+test('the manager prefers its fixed local port and builds the page URL from the bound port', async t => {
+  isolatedHome(t)
+  assert.equal(managerPort, 24025)
+  assert.equal(preferredPort(), managerPort)
+  const blocker = await occupy(t, managerPort)
+  const busy = await manager(t)
+  const fallback = portOf(busy.session.url)
+  assert.notEqual(fallback, managerPort)
+  assert.ok(fallback > 0)
+  assert.equal(busy.origin, 'http://127.0.0.1:' + fallback)
+  assert.equal((await fetch(busy.origin)).status, 200)
+  assert.equal(await busy.call('close'), true)
+  await busy.session.closed
+  // When another program already holds 24025, only the fallback above can be checked here.
+  if (!blocker) return t.diagnostic('port ' + managerPort + ' is in use on this machine')
+  await new Promise<void>(done => blocker.close(() => done()))
+  const free = await manager(t)
+  // Another process may claim the port between the two launches; then the fallback is still correct.
+  const bound = portOf(free.session.url)
+  if (bound !== managerPort) t.diagnostic('port ' + managerPort + ' was taken between launches')
+  assert.equal(free.origin, 'http://127.0.0.1:' + bound)
+  assert.equal(await free.call('close'), true)
+})
+
+test('a busy preferred port falls back to an ephemeral port with the same origin and secret checks', async t => {
+  isolatedHome(t)
+  const blocker = createServer()
+  await new Promise<void>(ready => blocker.listen(0, '127.0.0.1', ready))
+  t.after(() => new Promise<void>(done => blocker.close(() => done())))
+  const taken = (blocker.address() as import('node:net').AddressInfo).port
+  const a = await manager(t, undefined, taken)
+  const b = await manager(t, undefined, taken)
+  for (const session of [a, b]) {
+    const port = portOf(session.session.url)
+    assert.notEqual(port, taken)
+    assert.equal(session.origin, 'http://127.0.0.1:' + port)
+  }
+  assert.notEqual(a.origin, b.origin)
+  assert.equal((await a.post({ op:'close' }, { origin:b.origin })).status, 403)
+  assert.equal((await a.post({ op:'close' }, { authorization:b.headers.authorization })).status, 403)
+  const stale = await new Promise<number | undefined>((resolve, reject) => {
+    request(a.origin + '/api', { method:'POST', headers:{ ...a.headers, host:'127.0.0.1:' + taken } }, res => {
+      res.resume()
+      resolve(res.statusCode)
+    }).on('error', reject).end('{"op":"close"}')
+  })
+  assert.equal(stale, 403)
+  assert.equal(await a.call('close'), true)
+  assert.equal(await b.call('close'), true)
+})
+
+test('a router configured on the manager port keeps it even while stopped', async t => {
+  const home = isolatedHome(t, { port:managerPort })
+  assert.equal(preferredPort(), 0)
+  const session = await manager(t)
+  assert.notEqual(portOf(session.session.url), managerPort)
+  assert.equal((await session.call('config')).port, managerPort)
+  // An invalid configuration must still open the manager so the owner can repair it.
+  writeFileSync(join(home, 'config.json'), '{ not json')
+  assert.equal(preferredPort(), 0)
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ port:'24025' }))
+  assert.equal(preferredPort(), 0)
+  const repair = await manager(t)
+  assert.notEqual(portOf(repair.session.url), managerPort)
+  assert.equal((await fetch(repair.origin)).status, 200)
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ port:8795 }))
+  assert.equal(preferredPort(), managerPort)
+  assert.equal(await session.call('close'), true)
+  assert.equal(await repair.call('close'), true)
+})
+
+test('only EADDRINUSE and EACCES retry once on an ephemeral port', async t => {
+  isolatedHome(t)
+  function fake(codes: (string | undefined)[]) {
+    const tried: number[] = []
+    const server = new EventEmitter() as EventEmitter & { listen: Function, address: Function }
+    server.listen = (port: number, host: string) => {
+      assert.equal(host, '127.0.0.1')
+      tried.push(port)
+      const code = codes.shift()
+      queueMicrotask(() => code ? server.emit('error', Object.assign(new Error(code), { code })) : server.emit('listening'))
+      return server
+    }
+    server.address = () => ({ address:'127.0.0.1', family:'IPv4', port:tried.at(-1) || 41000 })
+    return { server: server as unknown as Server, tried }
+  }
+  for (const code of ['EADDRINUSE', 'EACCES']) {
+    const { server, tried } = fake([code, undefined])
+    assert.equal(await listenLocal(server, managerPort), 41000)
+    assert.deepEqual(tried, [managerPort, 0])
+    assert.equal(server.listenerCount('error') + server.listenerCount('listening'), 0)
+  }
+  const other = fake(['EPERM'])
+  await assert.rejects(listenLocal(other.server, managerPort), { code:'EPERM' })
+  assert.deepEqual(other.tried, [managerPort])
+  const twice = fake(['EADDRINUSE', 'EADDRINUSE'])
+  await assert.rejects(listenLocal(twice.server, managerPort), { code:'EADDRINUSE' })
+  assert.deepEqual(twice.tried, [managerPort, 0])
+  const ephemeral = fake(['EACCES'])
+  await assert.rejects(listenLocal(ephemeral.server, 0), { code:'EACCES' })
+  assert.deepEqual(ephemeral.tried, [0])
+})

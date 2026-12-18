@@ -6,9 +6,15 @@
 
 에이전트에게 저장소를 열어 주고 코드를 고친 뒤 빌드와 테스트까지 맡기세요. 일손은 PC에서 파일과 명령을 다루는 도구, 결과를 재검사하도록 안내하는 범용 하네스, 사용자가 승인한 스킬과 MCP 도구를 제공합니다. **하네스는 아직 개발 중입니다.**
 
-**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.7/Ilson-0.0.7-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
+**[포터블 ZIP](manager/README.ko.md#포터블-zip)**은 전체 압축을 푼 뒤 `Ilson.exe`로 실행합니다. 설정과 스킬·MCP 보관함은 `%USERPROFILE%\.ilson`에 남아 같은 경로에서 프로그램만 교체할 수 있습니다.
 
-일손 0.0.7에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
+**웹 관리 화면**은 이 PC에서만 열립니다. 새 연결을 만들 때 작업 폴더를 생략할 수 있습니다. 기본 정책은 **전체 접근**이며 승인한 클라이언트가 현재 Windows 사용자 권한으로 명령을 실행합니다.
+
+로컬 에이전트에게 설정을 맡기려면 [에이전트용 설정 가이드](docs/agent-setup.ko.md)를 전달하세요. 포터블 폴더에서 `.\node.exe src/setup.ts --help`로 시작합니다.
+
+**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
+
+일손 0.0.8에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
 
 ## 내 PC에 에이전트의 작업 환경을 구성하세요
 
@@ -134,6 +140,6 @@ Codex와 Pi는 실행 시작부터 종료까지, 닷은 과제 발송부터 연�
 
 ## 연결 전에 확인하세요
 
-Windows x64와 Node.js 24 이상, PC로 요청을 전달하는 공개 HTTPS 주소가 필요합니다. 관리 앱을 쓰려면 .NET 8 데스크톱 런타임도 설치하세요. [ZIP 확인과 15분 읽기 실습](docs/start.ko.md) · [소스에서 빌드](docs/build.ko.md)
+Windows x64와 PC로 요청을 전달하는 공개 HTTPS 주소가 필요합니다. 포터블 ZIP에는 Node.js가 포함되며 .NET을 따로 설치할 필요가 없습니다. [ZIP 확인과 15분 읽기 실습](docs/start.ko.md) · [소스에서 빌드](docs/build.ko.md)
 
 **처음에는 파일 읽기만 허용하세요.** 일손의 파일 도구는 허용한 폴더 안에서 동작합니다. 실행을 허용한 프로그램은 Windows 계정 권한으로 다른 폴더에도 접근할 수 있습니다. 에이전트는 읽은 내용을 대화로 보낼 수 있습니다.

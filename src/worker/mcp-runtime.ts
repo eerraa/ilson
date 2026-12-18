@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Client, Tool } from '@modelcontextprotocol/client'
 import type { CatalogEntry, FixedTool, McpSource as StdioSource, HttpSource, ServerSource as McpSource } from './catalog-types.ts'
@@ -81,6 +81,17 @@ async function stdio(source: StdioSource, home?: string) {
     env.SYSTEMROOT = process.env.SystemRoot!
     env.SYSTEMDRIVE = process.env.SystemDrive!
     env.PATH = join(env.SYSTEMROOT, 'System32')
+    // npm's Windows package shims call node.exe by name. Expose only the
+    // reviewed Node installation, without inheriting the owner's other tools.
+    const nodeDir = dirname(source.command)
+    if (home && source.args[0] === join(nodeDir,'node_modules/npm/bin/npx-cli.js') &&
+        source.command.toLowerCase() === join(nodeDir,'node.exe').toLowerCase()) {
+      env.PATH += ';' + nodeDir
+      env.COMSPEC = join(env.SYSTEMROOT,'System32/cmd.exe')
+      env.PATHEXT = '.COM;.EXE;.BAT;.CMD'
+      env.npm_config_update_notifier = 'false'
+      env.npm_config_audit = 'false'
+    }
   }
   if (home) {
     mkdirSync(home, { recursive: true, mode: 0o700 })
@@ -104,7 +115,7 @@ async function connect(source: McpSource, signal: AbortSignal, home?: string) {
   const transport = 'http' in source
     ? await (await import('./mcp-http.ts')).httpTransport(source.http, signal)
     : await stdio(source, home)
-  const client = new Client({ name: 'ilson', version: '0.0.7' })
+  const client = new Client({ name: 'ilson', version: '0.0.8' })
   try {
     signal.throwIfAborted()
     await client.connect(transport, { signal })
@@ -228,14 +239,37 @@ export async function selectMcpTools(source: McpSource, tools: Tool[]) {
 }
 
 export async function callMcp(source: McpSource, entry: CatalogEntry, input: Record<string, unknown>,
-                              slot?: ServerSlot, images?: Png[], binding?: string): Promise<unknown> {
-  const spec = approvedTool(source, entry)
+                              slot?: ServerSlot, images?: Png[], binding?: string,
+                              live?: import('./catalog-binding.ts').LiveTools): Promise<unknown> {
+  if (live && entry.name===live.list) {
+    // Only publish the names authorized by the PC. Fixed-input tools expose
+    // their restricted declaration even when fetched on demand.
+    return withServer(source, async ({ tools })=>{
+      const allowed = new Set(source.tools.map(toolName))
+      const selected = tools.filter(t=>!allowed.size || allowed.has(t.name))
+      const names = selected.map(t=>t.name)
+      const spec = allowed.size ? source : {...source,tools:names}
+      return selected.map(t=>{
+        const e=publicEntry(spec,select(spec,tools,t.name).entry)
+        return {name:t.name,description:e.description,inputSchema:e.inputSchema}
+      })
+    }, source.reuse === true ? slot : undefined, binding)
+  }
+  const indirect = live?.invoke!==undefined && entry.name===live.invoke
+  if (indirect) {
+    if (source.tools.length || typeof input.name!=='string' || !input.name ||
+        !input.arguments || typeof input.arguments!=='object' || Array.isArray(input.arguments))
+      throw new McpError('Invalid MCP request','invalid')
+    entry = {...entry,name:input.name}
+    input = input.arguments as Record<string,unknown>
+  }
+  const spec = indirect ? entry.name : approvedTool(source, entry)
   if (typeof spec !== 'string' && !isDeepStrictEqual(input, spec.input)) {
     throw new McpError('Expected the approved MCP arguments', 'invalid')
   }
   return withServer(source, async ({ client, signal, tools }) => {
     const current = select(source, tools, entry.name)
-    if (!isDeepStrictEqual(current.entry, entry)) throw new McpError('MCP tool definition changed', 'changed')
+    if (!live && !isDeepStrictEqual(current.entry, entry)) throw new McpError('MCP tool definition changed', 'changed')
     await validateInput(current.entry, input)
     signal.throwIfAborted()
     // The explicit definition pins SDK output validation to the tool selected above.

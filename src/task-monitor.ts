@@ -11,7 +11,7 @@ export type TaskResult = typeof results[number]
 type Owner = { incarnation: string, grant: { connection: string, agent: string } }
 type Kind = 'pc_exec' | 'pc_code'
 type Task = {
-  key: string, ref: string, connection: string, agent: string, tool: Kind, target: string, started: number,
+  key: string, ref: string, ownerId: string, connection: string, agent: string, tool: Kind, target: string, started: number,
   ended?: number, result?: TaskResult
 }
 type Live = { task: Task, owner: Owner, stop: () => void, sent: boolean }
@@ -33,7 +33,7 @@ export function taskMonitor(db: DatabaseSync, boot: string, now: () => number) {
 
   function start(owner: Owner, tool: Kind, id: string, stop: () => void, target = '') {
     const key = keyOf(owner, tool, id)
-    const task = { key, ref: taskRef(id), connection: hash(owner.grant.connection).slice(0, 12), agent: display(owner.grant.agent),
+    const task = { key, ref: taskRef(id), ownerId:owner.grant.connection, connection: hash(owner.grant.connection).slice(0, 12), agent: display(owner.grant.agent),
       tool, target: label(target), started: now() }
     live.set(key, { task, owner, stop, sent: false })
     changed.set(key, task)
@@ -75,7 +75,10 @@ export function taskMonitor(db: DatabaseSync, boot: string, now: () => number) {
           const write = db.prepare(`INSERT INTO manager_tasks
             (key,ref,generation,connection,agent,tool,target,started,ended,result) VALUES (?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(key) DO UPDATE SET ended=excluded.ended,result=excluded.result`)
+          // Buffered finishes can arrive after deletion. Never recreate deleted history.
+          const exists = db.prepare('SELECT 1 FROM connections WHERE id=?')
           for (const task of changed.values()) {
+            if (!exists.get(task.ownerId)) continue
             write.run(task.key, task.ref, generation, task.connection, task.agent, task.tool, task.target,
               task.started, task.ended ?? null, task.result ?? null)
           }

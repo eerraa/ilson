@@ -95,7 +95,7 @@ test('the document check finds broken pairs, links, sections and code', t => {
   change('CATALOG.ko.md', '`--catalog trial`', '`--catalog test`')
   change('MANAGER.md', '## Display language', '### Display language')
   const { version } = JSON.parse(read('package.json'))
-  change('README.ko.md', `Ilson-${version}-windows-x64.zip`, 'Ilson-9.9.9-windows-x64.zip')
+  change('README.ko.md', `Ilson-${version}-portable-windows-x64.zip`, 'Ilson-9.9.9-portable-windows-x64.zip')
   change('CATALOG.md', 'Approved tools and skills', '승인한 tools and skills')
   const problems = checkDocs(target, installedDocs).join('\n')
   for (const expected of [
@@ -108,7 +108,7 @@ test('the document check finds broken pairs, links, sections and code', t => {
 
 test('the documents name the same release and the installers ship both languages', () => {
   const { version } = JSON.parse(read('package.json'))
-  for (const file of ['README.md', 'README.ko.md']) assert.ok(read(file).includes(`Ilson-${version}-windows-x64.zip`), file)
+  for (const file of ['README.md', 'README.ko.md']) assert.ok(read(file).includes(`Ilson-${version}-portable-windows-x64.zip`), file)
   for (const name of ['README', 'CATALOG', 'docs/start', 'docs/access', 'docs/agent', 'docs/operations', 'docs/build', 'docs/benchmarks']) {
     assert.ok(serverDocs.some(([en, ko]) => en === name + '.md' && ko === name + '.ko.md'))
   }

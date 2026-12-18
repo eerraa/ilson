@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, lstatSync, opendirSync, readSync } from 'node:fs'
+import { closeSync, fstatSync, lstatSync, opendirSync, readlinkSync, readSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
 import { dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
@@ -133,8 +133,23 @@ function skillRoot(path: string) {
   return { root, identity: rootId(root) }
 }
 
+// Only the local import wizard may resolve one top-level link. The worker
+// still reads ordinary, reviewed copies and never follows a link from a manifest.
+function linkedFolder(path: string) {
+  const target = readlinkSync(path)
+  if (!/^[a-z]:[\\/]/i.test(target)) denied()
+  return skillRoot(realpathSync.native(target)).root
+}
+function importFolder(root: string, name: string, links?: ReadonlyMap<string,string>) {
+  const folder = join(root, name)
+  const shown = links?.get(name)
+  if (!shown) return folder
+  if (linkedFolder(folder) !== shown) changed()
+  return shown
+}
+
 // The operator selects a parent directory. Do not open documents to populate the list.
-export function listSkillFolders(path: string) {
+export function listSkillFolders(path: string, links?: Map<string,string>) {
   return guard(() => {
     const { root } = skillRoot(path)
     const names: string[] = []
@@ -143,18 +158,27 @@ export function listSkillFolders(path: string) {
     try {
       for (let entry; (entry = dir.readSync());) {
         if (++scanned > 4096) fail('too_large', 'Too many folders')
-        if (!entry.isDirectory() || !visible(entry.name) || /[\s\p{Cf}]/u.test(entry.name)) continue
-        const folder = join(root, entry.name)
+        if (!visible(entry.name) || /[\s\p{Cf}]/u.test(entry.name)) continue
+        const link = entry.isSymbolicLink()
+        if (!(link && links) && !entry.isDirectory()) continue
+        const path = join(root, entry.name)
+        let folder = path
+        if (link) {
+          try { folder = linkedFolder(path) } catch { continue }
+        }
         if (!lstatSync(folder).isDirectory()) continue
         const stat = lstatSync(join(folder, main), { throwIfNoEntry: false })
-        if (stat?.isFile() && stat.nlink === 1) names.push(entry.name)
+        if (stat?.isFile() && stat.nlink === 1) {
+          names.push(entry.name)
+          if (link) links?.set(entry.name, folder)
+        }
       }
     } finally { dir.closeSync() }
     return names.sort()
   })
 }
 
-export async function prepareSkills(source: SkillSource): Promise<SkillBundle> {
+export async function prepareSkills(source: SkillSource, links?: ReadonlyMap<string,string>): Promise<SkillBundle> {
   return guard(() => {
     const { root, identity } = skillRoot(source.root)
     const entries: CatalogEntry[] = [], skills: Skill[] = []
@@ -163,7 +187,7 @@ export async function prepareSkills(source: SkillSource): Promise<SkillBundle> {
       if (parts(name).length !== 1 || name.startsWith('.') || /~\d/.test(name) || !name.isWellFormed()) denied()
       if (seen.has(name.toLowerCase())) fail('invalid', 'Duplicate skill folder')
       seen.add(name.toLowerCase())
-      const folder = join(root, name)
+      const folder = importFolder(root, name, links)
       const folderId = directory(folder)
       const path = join(folder, main)
       const stat = checkedFile(path)
@@ -242,13 +266,14 @@ export function outsideSkillRoot(root: string, output: string) {
 }
 
 // A format-2 manifest stores the reviewed names and hashes, never file bodies.
-export function reviewSkills(bundle: SkillBundle, freeze = false) {
+export function reviewSkills(bundle: SkillBundle, freeze = false,
+                             copy?: (name:string, path:string, data:Buffer) => void, links?: ReadonlyMap<string,string>) {
   return guard(() => {
     if (rootId(bundle.root) !== bundle.rootId) changed()
     let budget = 4 * 1024 * 1024
     let remaining = 64 * 1024 * 1024
     return bundle.skills.map(skill => {
-      const folder = join(bundle.root, skill.name)
+      const folder = importFolder(bundle.root, skill.name, links)
       const { path, stat } = checkedDocument(folder, skill)
       if (stat.size > budget) fail('too_large', 'Skill preview too large')
       const text = chunk(path, stat, 0, budget)
@@ -262,8 +287,16 @@ export function reviewSkills(bundle: SkillBundle, freeze = false) {
           const path = join(folder, file.path)
           const stat = checkedFile(path)
           if (fileVersion(bundle.rootId, file.path, stat) !== file.version) changed()
-          return { ...file, version: hash(pinnedBytes(path, stat)) }
+          const data = pinnedBytes(path, stat)
+          copy?.(skill.name, file.path, data)
+          return { ...file, version: hash(data) }
         })
+        copy?.(skill.name, main, Buffer.from(text))
+        if (copy && preview.mcp.length) {
+          // Only carry the reviewed dependency identifiers, never private URLs or raw agent configuration.
+          const hints = preview.mcp.map(name => '  - type: mcp\n    value: ' + name).join('\n')
+          copy(skill.name, 'agents/openai.yaml', Buffer.from('dependencies:\n' + hints + '\n'))
+        }
         skill.snapshot = { sha256: hash(text), files: pinned, mcp: preview.mcp }
       }
       budget -= size(preview)

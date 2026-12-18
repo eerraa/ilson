@@ -1,6 +1,6 @@
 {
   "name": "ilson",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "private": true,
   "description": "Lets cloud agents work in a folder on a Windows PC through an MCP connector: files, search, commands.",
   "type": "module",
@@ -21,6 +21,7 @@
     "@modelcontextprotocol/server": "^2.5.0",
     "quickjs-wasi": "3.6.2",
     "sharp": "0.35.5",
+    "smol-toml": "1.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

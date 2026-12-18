@@ -10,6 +10,21 @@ import { read } from '../../src/worker/files.ts'
 import { Call, schemas, hash } from '../../src/worker/protocol.ts'
 import { fixture, launcher, limits, node } from './fixture.ts'
 
+test('a tight root listing keeps the first entry ahead of optional permission details', t => {
+  const { root, configuration } = fixture(t)
+  const name = 'sample.txt'
+  writeFileSync(join(root, name), '')
+  const config = configuration()
+  const page = () => read(config, schemas.pc_read.parse({ path:'.' }), new Call(1, Date.now() + 5000))
+  const initial = page()
+  assert.ok('access' in initial)
+  const { access, ...listing } = initial
+  assert.deepEqual(access, { write:true, commands:'none' })
+  config.limits.answerBytes = Buffer.byteLength(JSON.stringify(listing)) + 8
+  assert.deepEqual(page(), listing)
+  assert.equal(listing.entries[0]?.name, name)
+})
+
 test('UTF-8 pages, changed cursor, directory, Korean and long paths', async t => {
   const { root, start } = fixture(t)
   const { ok, error } = await start({ limits: { ...limits, answerBytes: 512 } })
@@ -311,6 +326,25 @@ test('a mover with no exit status ends the worker and leaves the op reserved', a
   await w.error('pc_write', args, 'lost')
   const next = await start()
   await next.error('pc_write', args, 'unknown_outcome')
+})
+
+test('publication refuses a newer save made while waiting for the permit', async t => {
+  const { start, root } = fixture(t)
+  const w = await start()
+  for (const mode of ['edit', 'append', 'replace']) {
+    const file = join(root, mode)
+    writeFileSync(file, 'A')
+    const { version: base } = await w.ok('pc_read', { path: mode })
+    const tool = mode === 'edit' ? 'pc_edit' : 'pc_write'
+    const args = { path: mode, op: mode, base, ...(mode === 'edit'
+      ? { edits: [{ old: 'A', new: 'B' }] } : { mode, content: 'B' }) }
+    w.controls.permit = () => { writeFileSync(file, 'C'); return true }
+    const conflict = await w.error(tool, args, 'changed')
+    assert.equal(readFileSync(file, 'utf8'), 'C')
+    assert.equal(conflict.version, (await w.ok('pc_read', { path: mode })).version)
+    w.controls.permit = () => true
+    await w.ok('pc_write', { path: mode, op: mode, base: conflict.version, mode: 'replace', content: 'D' })
+  }
 })
 
 test('a competing create at the move frees the op for a different change', async t => {

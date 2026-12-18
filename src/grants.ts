@@ -5,6 +5,8 @@ import { config, hash, home, transaction } from './state.ts'
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import type { Ceiling } from './state.ts'
 import { isCatalogProgram } from './worker/catalog-program.ts'
+import { readPolicy, type StoredPolicy } from './policy-store.ts'
+import { editionKey, lastingKey, untilRevoked } from './grant-life.ts'
 
 // The grants table checks the same. An id of letters and digits alone is also a valid madang label.
 export const agentPattern = /^[a-z0-9-]{1,40}$/
@@ -68,8 +70,32 @@ export class GrantListing {
 
 type GrantQueries = DatabaseSync | GrantListing
 
+// A literal local drive root such as D:\, in the form realpath gives it. Not a share, a device path or a
+// folder mount. The worker still requires a local NTFS volume before it serves the folder.
+export function isDriveRoot(path: string) {
+  return /^[A-Za-z]:\\$/.test(path)
+}
+
+// A protected folder strictly below a drive root. The worker refuses it and everything below it by
+// canonical path and, while it exists, by volume and file id. dev and ino are null for a missing folder.
+export type Exclusion = { path: string, dev: string | null, ino: string | null }
+
+// For folders that do not exist yet, compared by name without case.
+function lexicallyWithin(root: string, path: string) {
+  const a = root.toUpperCase(), b = path.toUpperCase()
+  return b === a || b.startsWith(a.endsWith(sep) ? a : a + sep)
+}
+
 export function checkedPath(db: GrantQueries, value: string, kind: 'folder' | 'program',
                             installation = resolve(import.meta.dirname, '..')) {
+  return inspectPath(db, value, kind, installation).path
+}
+
+// A drive root may hold protected folders and named program folders; they become exclusions instead of
+// refusals. Any other overlap is still refused, as is a protected folder that is or holds the drive root.
+// driveRoot exists for tests with synthetic folders. Everything else uses isDriveRoot.
+export function inspectPath(db: GrantQueries, value: string, kind: 'folder' | 'program',
+                            installation = resolve(import.meta.dirname, '..'), driveRoot = isDriveRoot) {
   // Share only exact canonical spellings, only during this evaluation.
   const seen = new Map<string, BigIntStats>()
   function identity(path: string) {
@@ -82,30 +108,62 @@ export function checkedPath(db: GrantQueries, value: string, kind: 'folder' | 'p
   function overlap(a: string, b: string) {
     return contains(a, b, identity) || contains(b, a, identity)
   }
+  function below(root: string, entry: string) {
+    if (!driveRoot(root) || !contains(root, entry, identity)) return false
+    const a = identity(root), b = identity(entry)
+    return a.dev !== b.dev || a.ino !== b.ino
+  }
   const path = canonical(value)
   const stat = identity(path)
+  const exclusions = new Map<string, Exclusion>()
+  function exclude(entry: string, exists = true) {
+    const id = exists ? identity(entry) : undefined
+    exclusions.set(entry.toUpperCase(), { path: entry, dev: id ? String(id.dev) : null, ino: id ? String(id.ino) : null })
+  }
   if (kind === 'folder') {
     check(stat.isDirectory(), 'Expected an existing folder')
     const { shells, protectedFolders } = config(undefined, false)
     const folders = [home(), installation, dirname(process.execPath), ...protectedFolders]
     for (const shell of Object.values(shells)) if (shell) folders.push(dirname(shell))
-    for (const entry of folders) check(!overlap(canonical(entry), path), 'Overlap with a protected folder')
+    for (const entry of folders) {
+      const folder = canonical(entry)
+      if (below(path, folder)) exclude(folder)
+      else check(!overlap(folder, path), 'Overlap with a protected folder')
+    }
   } else check(stat.isFile(), 'Expected an existing program file')
   for (const row of db.prepare('SELECT ceiling FROM connections WHERE NOT revoked').iterate()) {
     const ceiling: Ceiling = GrantListing.decode(db, String(row.ceiling))
     if (kind === 'folder') {
       for (const program of ceiling.programs) {
         let folder
-        try { folder = canonical(dirname(program.path)) } catch { continue }
-        check(!overlap(path, folder), 'Overlap with a named program folder')
+        try { folder = canonical(dirname(program.path)) } catch {
+          // A missing program folder could be created through the grant later. Keep it out by name.
+          const missing = resolve(dirname(program.path))
+          if (!lexicallyWithin(path, missing)) continue
+          check(driveRoot(path) && missing.toUpperCase() !== path.toUpperCase(), 'Overlap with a named program folder')
+          exclude(missing, false)
+          continue
+        }
+        if (below(path, folder)) exclude(folder)
+        else check(!overlap(path, folder), 'Overlap with a named program folder')
       }
     } else {
       for (const folder of ceiling.folders) {
-        check(!overlap(canonical(folder.path), dirname(path)), 'Program overlaps a ceiling folder')
+        const root = canonical(folder.path)
+        if (!below(root, dirname(path))) check(!overlap(root, dirname(path)), 'Program overlaps a ceiling folder')
       }
     }
   }
-  return path
+  if (kind === 'program') {
+    // Below a drive-root ceiling, an ordinary granted folder must not hold the program folder either.
+    for (const row of db.prepare(`SELECT g.root FROM grants g JOIN connections c ON c.id=g.connection
+        WHERE NOT c.revoked AND (NOT g.ended OR g.reason='expired')`).iterate()) {
+      let root
+      try { root = canonical(String(row.root)) } catch { continue }
+      if (!below(root, dirname(path))) check(!overlap(root, dirname(path)), 'Program overlaps a ceiling folder')
+    }
+  }
+  return { path, exclusions: [...exclusions.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0) }
 }
 
 export function ceilingFolder(db: DatabaseSync, value: string, installation: string) {
@@ -114,11 +172,13 @@ export function ceilingFolder(db: DatabaseSync, value: string, installation: str
   return { path, dev: String(dev), ino: String(ino) }
 }
 
-function protectedRoot(db: DatabaseSync, root: string) {
+// The exclusions of a root that still passes, or undefined when it became protected or unavailable.
+function rootExclusions(db: DatabaseSync, root: string) {
   try {
-    return checkedPath(db, root, 'folder') !== root
+    const { path, exclusions } = inspectPath(db, root, 'folder')
+    return path === root ? exclusions : undefined
   } catch {
-    return true
+    return undefined
   }
 }
 
@@ -187,6 +247,8 @@ export type ClockRow = Pick<Row, 'connection' | 'agent' | 'created' | 'expires' 
 // Only the informational, read-only inventory opts out of recording observations.
 export function expired(db: GrantQueries, row: ClockRow, now: number, advanceClock = true) {
   if (now >= row.expires) return true
+  if (row.expires === untilRevoked)
+    return !db.prepare('SELECT 1 FROM flags WHERE name=?').get(lastingKey(row.connection,row.agent))
   const key = row.connection + '/' + row.agent
   const { wall, previous, deadline } = db.prepare(`SELECT
     (SELECT value FROM numbers WHERE name=?) AS wall,
@@ -204,11 +266,20 @@ export function expired(db: GrantQueries, row: ClockRow, now: number, advanceClo
 }
 
 // Only a clock expiry is reversible. Never adopt a replacement folder or a new journal.
+export function grantEdition(db:GrantQueries, connection:string, agent:string) {
+  return Number(db.prepare('SELECT value FROM numbers WHERE name=?').get(editionKey(connection,agent))?.value ?? 0)
+}
+
+export function journalFolder(dir:string, edition:number) {
+  return edition ? join(dir,'scope-'+edition) : dir
+}
+
 export function renewalBlock(db: GrantQueries, row: Row, installation: string) {
   if (row.revoked) return 'connection revoked'
   if (!row.activated) return 'connection inactive'
   if (row.ended && row.reason !== 'expired') return row.reason ?? 'grant ended'
-  if (row.journal < 0 || (row.journal && !existsSync(join(home(), 'agents', row.connection, row.agent, 'journal.db')))) {
+  if (row.journal < 0 || (row.journal && !existsSync(join(journalFolder(join(home(), 'agents', row.connection, row.agent),
+      grantEdition(db,row.connection,row.agent)), 'journal.db')))) {
     return 'journal unavailable'
   }
   const { root, commands } = row
@@ -245,12 +316,47 @@ export function planRetirements(db: DatabaseSync, connection: string, ceiling: C
   }
 }
 
+// The policy worker is independent of legacy grants. Validate pinned projects every time,
+// including immediately before publication and before releasing a result.
+export function policyRoots(db:DatabaseSync, policy:StoredPolicy) {
+  const roots = []
+  const seen = new Set<string>()
+  for (const folder of [...policy.projects,...policy.drives]) {
+    if (seen.has(folder.path)) continue
+    seen.add(folder.path)
+    const {path,dev,ino}=folder
+    const stat=statSync(path,{bigint:true,throwIfNoEntry:false})
+    const exclusions=stat && String(stat.dev)===dev && String(stat.ino)===ino && rootExclusions(db,path)
+    if (!exclusions) {
+      if ('trusted' in folder) return
+      continue // A removed or replaced volume never inherits the prior grant.
+    }
+    roots.push({root:path,rootId:{dev,ino},exclusions})
+  }
+  return roots
+}
+
 // A single snapshot includes both stop signals. Resume cannot admit a call ahead of the sweep.
 export function permission(db: DatabaseSync, connection: string, agent: string, now: number, acted: number) {
   return transaction(db, () => checkPermission(db, connection, agent, now, acted))
 }
 
 function checkPermission(db: DatabaseSync, connection: string, agent: string, now: number, acted: number) {
+  const policy=readPolicy(db,connection)
+  if (policy) {
+    if (policy.agent!==agent || policy.journal<0 ||
+        !db.prepare("SELECT 1 FROM connections WHERE id=? AND activated AND NOT revoked AND " +
+          "NOT EXISTS(SELECT 1 FROM flags WHERE name='stop') AND (SELECT value FROM numbers WHERE name='stop')=?")
+          .get(connection,acted)) return
+    const roots=policyRoots(db,policy)
+    if (!roots?.length) return
+    // Only unrestricted full access skips per-operation approval, including in scripts.
+    return {connection,agent,edition:policy.edition,policyEpoch:policy.epoch,journalExpected:!!policy.journal,
+      ...roots[0]!,policyRoots:roots,write:true,commands:'all' as const,programs:[],
+      guidanceRoots:policy.sandbox==='danger-full-access' && policy.approval!=='always'
+        ? roots.map(r=>r.root) : policy.projects.map(p=>p.path),
+      policyAutomatic:policy.sandbox==='danger-full-access' && policy.approval!=='always'}
+  }
   const row = db.prepare(`SELECT g.*,c.ceiling,c.activated,c.revoked,
     EXISTS(SELECT 1 FROM flags WHERE name='stop') AS stopped,
     (SELECT value FROM numbers WHERE name='stop') AS count
@@ -261,18 +367,22 @@ function checkPermission(db: DatabaseSync, connection: string, agent: string, no
   const { root, dev, ino, commands } = row
   const write = !!row.write
   const programs: string[] = JSON.parse(row.programs)
+  let exclusions: Exclusion[] | undefined
   const reason = expired(db, row, now) ? 'expired' :
     !verified(db, row, programs, ceiling) ? 'unverified named program' :
     !allowed(ceiling, { root, write, commands, programs }) ? 'outside ceiling' :
-    protectedRoot(db, root) ? 'protected or unavailable folder' : undefined
+    !(exclusions = rootExclusions(db, root)) ? 'protected or unavailable folder' : undefined
   if (reason) {
     db.prepare('UPDATE grants SET ended=1, reason=? WHERE connection=? AND agent=?')
       .run(reason, connection, agent)
     return
   }
   if (row.stopped || row.count !== acted) return
-  return { connection, agent, root, journalExpected: !!row.journal, rootId: { dev, ino }, write, commands,
-    programs: programs.map(name => ceiling.programs.find(p => p.name === name)!) }
+  // A rapid enable/disable of policy mode must still retire an in-flight manual worker.
+  const resume=db.prepare('SELECT value FROM numbers WHERE name=?').get('resume:'+connection)?.value
+  return { connection, agent, root, policyEpoch:undefined, resume, edition:grantEdition(db,connection,agent),
+    journalExpected: !!row.journal, rootId: { dev, ino }, write, commands,
+    programs: programs.map(name => ceiling.programs.find(p => p.name === name)!), exclusions: exclusions! }
 }
 
 export type Grant = NonNullable<ReturnType<typeof permission>>

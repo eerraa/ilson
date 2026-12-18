@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { createAssistantMessageEventStream, createProvider } from '@earendil-works/pi-ai'
 import type { AssistantMessage, Model, StreamFunction, ToolCall, TranscriptContext } from '@earendil-works/pi-ai'
-import { createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
+import { createAgentSession, createExtensionRuntime, findCutPoint, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { ResourceLoader, ToolDefinition } from '@earendil-works/pi-coding-agent'
+import { grantInstruction } from './pi-bridge.ts'
 import { composeHarness, type Effort, type HarnessInput } from './effort.ts'
 
 type Reply = string | readonly ToolCall[]
@@ -72,8 +73,10 @@ function resources(): ResourceLoader {
     getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
     getSkills: () => ({ skills: [], diagnostics: [] }), getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }), getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => 'Use only the assigned tools within the current grant.',
-    getSystemPromptSource: () => undefined, getAppendSystemPrompt: () => [], getAppendSystemPromptSources: () => [],
+    // A replacement prompt suppresses Pi's tool snippets and guidelines.
+    getSystemPrompt: () => undefined, getSystemPromptSource: () => undefined,
+    getAppendSystemPrompt: () => [grantInstruction],
+    getAppendSystemPromptSources: () => [],
     extendResources() {}, async reload() {},
   }
 }
@@ -108,7 +111,8 @@ export async function openPiWorkflow(host: Host) {
     throw new Error('Unexpected Pi tool set')
   }
   agent.streamFunction = stream
-  const settings = { effort: host.effort, restricted: host.restricted, allowDelegation: host.allowDelegation }
+  const initialEffort = host.effort
+  const settings = { restricted: host.restricted, allowDelegation: host.allowDelegation }
   let event: 'resume' | 'turn' | 'compact' = branch.some(e => e.type === 'message') ? 'resume' : 'turn'
   let guide: ReturnType<typeof composeHarness>
   let outcome: Evidence | undefined
@@ -126,7 +130,7 @@ export async function openPiWorkflow(host: Host) {
     const blocked = evidence.status === 'blocked' || evidence.status === 'interrupted'
     outcome = !valid && evidence.status === 'passed' ? { ...evidence, status: 'missing' } : evidence
     history.appendCustomEntry('ilson.evidence', outcome)
-    guide = composeHarness({ ...settings, effort: guide.state.selected, previous: guide.state, event: 'step',
+    guide = composeHarness({ ...settings, previous: guide.state, event: 'step',
       completion: blocked ? 'blocked' : valid ? 'verified' : 'missing' }, host.enabled)
     if (blocked || original?.action === 'end') return { action: 'end' }
     if (guide.next !== 'continue' || remaining === 0) return original ?? undefined
@@ -149,8 +153,11 @@ export async function openPiWorkflow(host: Host) {
       pending = undefined
       remaining = followUps
       outcome = undefined
-      guide = composeHarness({ ...turn, ...settings, effort: turn.effort ?? guide?.state.selected ?? settings.effort,
+      const plan = composeHarness({ ...turn, ...settings, effort: turn.effort ?? guide?.state.selected ?? initialEffort,
         previous: guide?.state, event }, host.enabled)
+      // Do not consume the pending resume or guidance for a turn that never starts.
+      if (plan.next === 'blocked') return { revision: '', status: 'blocked' } as const
+      guide = plan
       const lastReceipt = event !== 'turn' && history.getBranch().findLast(e => e.type === 'custom' && e.customType === 'ilson.evidence')
       const pinned = lastReceipt && lastReceipt.type === 'custom'
         ? ['Prior receipt (recheck before use): ' + JSON.stringify(lastReceipt.data)] : []
@@ -164,10 +171,15 @@ export async function openPiWorkflow(host: Host) {
   }
   // A host-provided summary needs no additional model call. Custom entries remain
   // outside the summary and are reattached as historical evidence on the next turn.
-  function compact(summary: string, tokensBefore: number) {
-    if (running || !session.isIdle || !summary.trim() || !Number.isSafeInteger(tokensBefore) || tokensBefore < 0)
+  function compact(summary: string, tokensBefore: number, keepRecentTokens = 0) {
+    if (running || !session.isIdle || !summary.trim() || !Number.isSafeInteger(tokensBefore) || tokensBefore < 0 ||
+        !Number.isSafeInteger(keepRecentTokens) || keepRecentTokens < 0)
       throw new Error('Cannot compact this session')
-    history.appendCompaction(summary, null, tokensBefore)
+    const entries = history.getBranch()
+    const start = entries.findLastIndex(e => e.type === 'compaction') + 1
+    const cut = keepRecentTokens && start < entries.length
+      ? findCutPoint(entries, start, entries.length, keepRecentTokens) : undefined
+    history.appendCompaction(summary, cut ? entries[cut.firstKeptEntryIndex]?.id ?? null : null, tokensBefore)
     session.refreshContext()
     event = 'compact'
   }

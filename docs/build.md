@@ -26,6 +26,26 @@ node install.mjs --to "<ILSON_APP>"
 Set-Location -LiteralPath "<ILSON_APP>"
 ```
 
-The default install includes the server and CLI. For the optional manager, install the .NET 8 SDK and follow [the manager build instructions](../manager/README.md#installation) **instead of** the install command above. Use a fresh target for each installation.
+The default install includes the server and CLI. For the optional web manager, use Windows x64 Node.js 24.18.0 and the Windows SDK resource compiler. Follow [the manager build instructions](../manager/README.md#installation) **instead of** the install command above. Use a fresh target for each installation.
+
+## Build the portable ZIP
+
+Use Windows x64 Node.js 24.18.0 and the Windows SDK resource compiler from the source root. Only a fresh offline build goes into the ZIP. Existing installations and user profiles stay out. Replace `<ZIP>` with the path printed by the build.
+
+```powershell
+node manager/build-portable.mjs "<OUTPUT>"
+node manager/tests/portable.mjs "<ZIP>"
+```
+
+[Portable usage](../manager/README.md#portable-zip)
+
+## Build standalone setup
+
+Create a clean `--manager` stage and run these commands from the source root. The first builds a new file matching the stage version. The second tests installation, repair, simulated version changes and removal under a temporary directory. Keep the output outside the stage.
+
+```powershell
+node manager/build-setup.mjs "<ILSON_APP>" "<OUTPUT>\Ilson-Setup.exe"
+node manager/tests/setup.mjs "<OUTPUT>\Ilson-Setup.exe"
+```
 
 [Connect a client](start.md) · [Upgrade an existing server](operations.md#upgrade-or-pause)

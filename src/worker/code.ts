@@ -40,9 +40,16 @@ export async function code(config: Config, call: Call, script: string, invoke: I
   const unresolved = journal.unresolved(config.write, config.commands !== 'none')
   const state = { restarted, keys: Object.keys(store).length, ...(unresolved && { unresolved }) }
   const recovery = { worker: config.incarnation, ...state }
+  // Resolve the owner's current selection for this script alone. Never mutate the
+  // worker-wide grant or expose private server definitions to QuickJS.
+  if (call.sync) {
+    const { syncedPrograms } = await import('./sync-catalog.ts')
+    call.programs = await syncedPrograms(config.stateDir,call.sync)
+    call.check()
+  }
   const thread = new Worker(new URL('./sandbox.ts', import.meta.url), {
     workerData: { script: body, store, recovery, tools: scriptTools,
-      routes: grantedRoutes(config), maxCalls, requestBytes },
+      routes: grantedRoutes(call.programs ? {...config,programs:call.programs} : config), maxCalls, requestBytes },
     env: {}, resourceLimits: { maxOldGenerationSizeMb: 256, stackSizeMb: 4 },
   })
   const finished = Promise.withResolvers<CodemodeResult>()
@@ -62,6 +69,8 @@ export async function code(config: Config, call: Call, script: string, invoke: I
     const args = json === null ? { op } : JSON.parse(json)
     const leaf = new Call(call.id, deadline)
     leaf.index = count++
+    leaf.programs = call.programs
+    leaf.sync = call.sync
     call.inner.set(leaf.index, leaf)
     let answer: Outcome
     try {

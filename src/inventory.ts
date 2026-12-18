@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { readPolicy } from './policy-store.ts'
 import { Refused, withManagement } from './management-state.ts'
 import { expired, verified, type ClockRow } from './grants.ts'
 import { hash, type Ceiling } from './state.ts'
@@ -22,6 +23,7 @@ export function inventoryRows(db: DatabaseSync, time: number, only?: string) {
   return connections.map(row => {
     const id = String(row.id)
     const ceiling: Ceiling = JSON.parse(String(row.ceiling))
+    const policy = readPolicy(db,id)
     if (!Array.isArray(ceiling.folders) || !['none', 'named', 'all'].includes(ceiling.commands) ||
         typeof ceiling.write !== 'boolean') throw new Error()
     const state = row.revoked ? 'revoked' : row.activated ? 'active' : 'inactive'
@@ -41,7 +43,7 @@ export function inventoryRows(db: DatabaseSync, time: number, only?: string) {
       if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) throw new Error()
       const status = g.ended ? (g.reason === 'expired' ? 'expired' : 'ended') :
         expired(db, g, time, false) ? 'expired' :
-        state !== 'active' || g.journal < 0 || !verified(db, g, names, ceiling) ? 'blocked' : 'issued'
+        state !== 'active' || policy || g.journal < 0 || !verified(db, g, names, ceiling) ? 'blocked' : 'issued'
       // Ended grants can reference an earlier program with the same name.
       if (status === 'issued' && g.commands !== 'none') {
         for (const name of names) assignments.get(name)?.push(agent)

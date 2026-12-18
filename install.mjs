@@ -7,7 +7,10 @@ import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 async function install() {
-  const { values: { to, manager } } = parseArgs({ options: { to: { type: 'string' }, manager: { type: 'boolean' } } })
+  const { values: { to, manager, 'desktop-manager': desktop } } = parseArgs({ options: {
+    to: { type: 'string' }, manager: { type: 'boolean' }, 'desktop-manager': { type: 'boolean' },
+  } })
+  if (manager && desktop) throw new Error('Choose one manager')
   if (!to || !/^[a-z]:[\\/]/i.test(to)) throw new Error('Usage: node install.mjs --to <new absolute directory>')
   const target = resolve(to)
   if (lstatSync(target, { throwIfNoEntry: false })) throw new Error('Destination already exists. Choose a new directory.')
@@ -26,7 +29,7 @@ async function install() {
     for (const file of serverDocs.flat()) {
       const path = join(source, file)
       if (!lstatSync(path).isFile()) throw new Error('Expected a regular file: ' + file)
-      writeFileSync(join(stage, file), installedGuide(readFileSync(path, 'utf8'), manager), { flag: 'wx' })
+      writeFileSync(join(stage, file), installedGuide(readFileSync(path, 'utf8'), manager || desktop), { flag: 'wx' })
     }
     if (!lstatSync(join(source, 'docs/svg')).isDirectory()) throw new Error('Expected SVG documentation')
     mkdirSync(join(stage, 'docs/svg'))
@@ -38,7 +41,7 @@ async function install() {
       if (!lstatSync(path).isDirectory()) throw new Error('Expected a directory: ' + dir)
       mkdirSync(join(stage, dir))
       for (const file of readdirSync(path)) {
-        if (file.endsWith('.ts')) copy(join(dir, file))
+        if (file.endsWith('.ts') && (manager || file !== 'web-manager.ts')) copy(join(dir, file))
       }
     }
     copy('src/worker/volume.js')
@@ -54,9 +57,9 @@ async function install() {
       "import '@modelcontextprotocol/client/stdio'", "import '@modelcontextprotocol/client/validators/ajv'", "import 'sharp'",
       "import { loadQuickJSWasm } from '@earendil-works/pi-codemode'", 'await loadQuickJSWasm()',
     ].join('\n')], { cwd: stage, windowsHide: true })
-    if (manager) {
+    if (manager || desktop) {
       const { installManager } = await import('./manager/install.mjs')
-      installManager(stage)
+      installManager(stage, desktop)
     }
     renameSync(stage, target)
   } catch (error) {

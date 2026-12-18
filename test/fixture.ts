@@ -40,7 +40,7 @@ export async function setup(t: TestContext, local = true, provider?: ToolProvide
   const list = async (...args: string[]) => JSON.parse(await run(...args, '--json'))
   const defaults = await list('config', 'show')
   assert.deepEqual(defaults.protectedFolders, [])
-  assert.equal(defaults.port, 8795)
+  assert.equal(defaults.port, 24026)
   assert.equal(defaults.redirectHosts.length, 2)
   writeFileSync(join(home, 'config.json'), JSON.stringify({ redirectHosts: ['example.com'], ...engine }))
   await assert.rejects(startRouter({ port: 0 }), /public-url/)

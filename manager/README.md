@@ -2,11 +2,73 @@
 
 **English** | [한국어](README.ko.md)
 
-An optional Windows app. Run `Ilson.exe` in the ilson installation folder. The ilson server and CLI work without the app. No separate account or other product settings are needed.
+In Ilson 0.0.8, `Ilson.exe` opens a local control panel in your default browser. Closing it leaves the server and CLI running independently. The desktop manager sections below cover earlier releases.
 
-[First run](#first-run) · [Agent grants](#agent-grants-tab) · [MCP](#prepare-an-mcp-catalog) · [Skills](#prepare-a-skill-catalog) · [Activity](#activity)
+[Web manager](#web-manager) · [Desktop first run](#first-run) · [Agent grants](#agent-grants-tab) · [MCP](#prepare-an-mcp-catalog) · [Skills](#prepare-a-skill-catalog) · [Activity](#activity)
+
+## Portable ZIP
+
+Extract the full ZIP marked `portable` to a short path only you can modify. Launch `Ilson.exe` to open the [web manager](#web-manager) in your default browser. No installer, elevation, separate Node.js or .NET is needed. Startup at sign-in is opt-in.
+
+- **User data** defaults to `%USERPROFILE%\.ilson`. It contains server settings in `config.json`, connections and grants in `state.db`, reviewed skill copies and MCP configuration in `library`, Windows user-encrypted MCP logins in `oauth`, and task history and isolated per-agent state in `agents`. `ILSON_HOME` overrides the location. Check the data folder on Server.
+- **Sign in** again to the MCP services you need. The app does not import older separate login files or copy external programs and API key environment variables.
+- **Update** after finishing work, shutting down the server and ending the manager session. Replace the entire program folder at the same path. If you move it, review catalog bindings and named program paths.
+- **Remove** by turning off any startup registration, shutting down the server, ending the manager session and deleting the program folder. This keeps your data. For a full reset, stop every copy and separately delete only the dedicated Ilson data folder. Keep unrelated files in shared locations. Revoke external authorizations at the provider.
 
 ## Installation
+
+To build the web manager, use Windows x64 Node.js 24.18.0, Rust and the Windows SDK resource compiler. Complete the [server build and offline install preparation](../docs/build.md) and choose a new folder.
+
+```powershell
+node install.mjs --to "<ILSON_APP>" --manager
+Set-Location -LiteralPath "<ILSON_APP>"
+.\Ilson.exe --check
+.\Ilson.exe
+```
+
+`--manager` includes `node.exe` and the web assets. The target PC needs no separate Node or .NET installation. Installation and `--check` leave the server and login settings alone. Use the same bundled `.\node.exe` for CLI commands. When moving from an older installation, check the startup and catalog executable paths.
+
+The web manager prefers `127.0.0.1:24025` on every launch. If that port is busy, restricted by Windows or configured for the Ilson MCP server, Windows assigns a free port for this session. The launcher opens the active address in your browser. Forward public HTTPS traffic only to the MCP server port (default `24026`). Keep the initial link private because it grants control of the session. Reopen the launcher after ending the session or when it expires. Polling pauses after 10 minutes without input. Sessions end 30 minutes after the last management request or 8 hours after opening. Ending the session leaves the work server running.
+
+To check the web package from the source root, run the following commands. They use temporary homes, synthetic connections and a local MCP test server. The packaging check also builds the launcher and starts and shuts down an isolated work server.
+
+```powershell
+node --test test/web-manager.test.ts
+node manager/tests/package.mjs
+```
+
+## Standalone setup
+
+The development build of `Ilson-Setup.exe` checks the current user’s `%LOCALAPPDATA%\Programs\Ilson` folder. After installation, choose to open Ilson and finish setup in your default browser. Use `Ilson.exe` in that folder afterwards. Approving a host connection and signing in to an external MCP service are independent. Installation starts neither.
+
+Run setup again to update, repair or remove, depending on the version. Shut down the work server and end manager sessions first. Before removal, turn off server startup at sign-in. Setup keeps settings, grants and credentials in their separate locations. It does not overwrite an existing ZIP installation or a folder containing additional files. To migrate from the ZIP:
+
+1. In the previous installation, review each connection’s catalogs and grants. Keep the approved files. Finish active work, edit grants to exclude the catalogs being moved, then unregister those catalogs. Edit grants if you want to keep agent IDs. Retired IDs cannot be reused.
+2. Turn off the old startup entries and close the old server and manager. Open the manager from the new installation and start the server there. **Running the manager and server from different folders can leave tools undiscoverable even after registration.** Catalogs bind to the exact Node executable and bridge paths.
+3. Review and register the catalogs in the new manager and grant them only to the intended agents. Verify agent discovery before optionally enabling server startup at sign-in. An in-place setup update keeps the same paths and does not need this migration.
+
+## Web manager
+
+- The manager defaults to 24025. The local MCP server defaults to 24026 and keeps any saved port, including 8795. To switch, finish work, shut down the server, and review **Settings → Forwarding port**. Update the external tunnel or proxy target to match before restarting. A busy forwarding port stops startup so the public route cannot silently change.
+- In **MCP servers**, paste an HTTPS URL or launch command. Programs such as `node`, `npx` and `uvx` must be available on this PC. Quote paths with spaces. Running `npx` or `uvx` may download packages. Verify the source, version and working directory. Keep secrets out of commands.
+- In **MCP servers → Import**, select a detected environment from Codex, Claude Code, Antigravity and Pi. Ilson lists direct server registrations. If your environment only points to a gateway, add the server by URL or command. Listing starts no servers. Sign in separately in Ilson.
+- In **Skills**, pick a detected folder or browse for a parent folder. Ilson also checks the shared folder `%USERPROFILE%\.agents\skills`. Check resolved link destinations before selecting them. Reimport to update the installed copy.
+- To delegate setup, share the [agent setup guide](../docs/agent-setup.md). Run `.\node.exe src/setup.ts sources` from the portable folder to list sources.
+
+1. On **Settings**, review and save the public HTTPS address. Set up HTTPS forwarding to the local server separately. On **Overview**, start the server and use **Accept a connection** to open a five-minute window. Approve the code shown by the client after reviewing the work folder and access. Specifying a folder is optional. The default selection is **Full access · Never ask**. Skip approval for existing connections.
+2. In **Connections and access → Agent policy → Turn on policy… or Edit policy…**, choose work folders, execution permissions and approvals. Review discovered AGENTS.md files under **Connections and access → Project instructions**. **Full access** covers local NTFS drives. Commands run as the current Windows user and can reach outside work folders. Policy mode pauses manual agents and their catalog grants. Manage those under **Advanced**. See the [access guide](../docs/access.md).
+3. Manage individual items under **Skills** and **MCP servers**. The data folder holds editable skills in `skills` and server settings in `mcp.json`. First access imports earlier reviewed items without overwriting existing names. Refresh after adding a skill folder by hand.
+4. **Existing and new connections using agent policies follow enabled skills, MCP servers and the harness on this PC.** Use Skills and MCP servers for individual switches and Settings for the harness. Under **Connections and access → Per-connection settings…**, exclude specific items or turn off a group. Excluding items still includes future additions. Reset there to follow all global settings again.
+5. For external MCP OAuth, use **MCP servers** or the HTTP MCP wizard. Check the address and account alias, then approve in the browser. You can check status, sign in again, cancel or sign out. Signing out deletes only the local login. Revoke the provider’s approval separately in your account. The CLI uses the same account. Run `.\node.exe src/worker/mcp-oauth.ts login <url> <alias>` in the install folder. Replace `login` with `status`, `reauthenticate` or `logout` as needed.
+6. Use **Activity** to check each agent’s calls and running tasks. **End session** closes the manager session only. Use **Shut down server** to stop the work server.
+
+**Connections and access → Delete connection…** removes the connection and its task records. Sign-in and access end immediately. Remaining records are cleaned up after workers exit. Work files, including those in automatically created folders, global settings, skills, MCP and other connections are preserved. Choose **Disconnect…** to keep the history. Reconnecting requires fresh pairing. Use **Show disconnected** to view or delete the record later.
+
+**About Ilson** shows the version, program and data folders, and how to update, move, remove or back up Ilson.
+
+Use the refresh button in the manager or F5 to update the data. Reloading the page itself clears the session, so reopen the launcher. The web manager has no tray icon or automatic recovery by the manager. You can configure the server to start at sign-in separately.
+
+## Legacy desktop manager
 
 The PC needs the .NET 8 Desktop Runtime for Windows x64 and Node.js 24 or later. If you use the release ZIP, check its hash against SHA256SUMS.txt, extract the whole archive into a new folder and run Ilson.exe in it. Then continue with [First run](#first-run).
 
@@ -15,7 +77,7 @@ To install from source, finish the [server build and offline install preparation
 ```powershell
 $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
-node install.mjs --to "<ILSON_APP>" --manager
+node install.mjs --to "<ILSON_APP>" --desktop-manager
 ```
 
 The default install leaves out the app. With the option, the same install step builds the app and adds Ilson.exe, Ilson.dll, Ilson.deps.json, Ilson.runtimeconfig.json, MANAGER.md and MANAGER.ko.md to the installation root. It never writes into an existing folder. Installing does not start the server or change Windows startup settings.
@@ -33,10 +95,10 @@ Install in a folder that only users who trust the app and the server can modify.
 1. In **Server → Public address…** enter the public HTTPS address. For example, if the real address is `https://ilson.example.org/mcp`, enter only `https://ilson.example.org`. In **Review address** check the MCP address and the local forwarding port, agree and press **Save address**. Set up HTTPS forwarding between the public address and the local port on this PC separately.
 2. Close the window and choose **Start server**. The first start fixes the public address for this ilson home. A missing address, a settings error or a mismatch with the fixed address prevents the start, and the button shows why. To restore the address, shut down the server, stop accepting connections and enter the original address.
 3. In **Access → Accept a connection…** review and confirm **Accept for 5 minutes…**. Register the **MCP address** shown in the window in the client and sign in. Keep the sign-in page open. Closing the window keeps the acceptance time running. Confirming **Stop accepting · deny n pending requests…** in the meantime denies every pending request.
-4. Press **F5** in the window on the PC. The requester chooses the client name, so do not approve on the name alone. Enter the code from the sign-in page you started yourself, then give a new connection name and the top-level folders to allow. Each folder includes its subfolders. Choose several folders in **Browse folders…** or type a path. A typed path is added to the list when you review. A new approval needs at least one folder. Never send the code in a chat.
-5. The defaults are no file writing and **No commands**. If you plan to use MCP tools or skills just for ilson, choose **Named programs only (with MCP and skill catalogs)**. **All commands** needs file writing and a separate confirmation, and it can run programs outside the work folder too.
+4. Press **F5** in the window on the PC. The requester chooses the client name, so do not approve on the name alone. Enter the code from your own sign-in page and a new connection name. Open **Change the default work folder (optional)** to choose a location. Leaving it blank creates a dedicated folder on approval. In **Manual** mode, leaving it blank creates a connection with no agent or file access. Never send the code in a chat.
+5. After sign-in, **Full access** runs commands as your Windows user without asking again. File tools use verified local NTFS drives. Select **Workspace** or **Read only** to limit access. For individual manual grants only, select **Manual → Named programs only**.
 6. In **Review approval** compare the redirect host and request time of the code you entered, the actual folders and the file and command limits, then press **Approve connection**. Approving one request denies the other pending requests and stops accepting. **Deny request…** applies only to the one request you select in the table. If a request or folder changes after the review, refresh and review again.
-7. Finish the sign-in in the client, close the window and press **F5**. Once the connection is active, add an agent with **New grant…**. If MCP or skills are needed, prepare and register them on the **Tools** tab, then grant them to an agent. Approving a connection alone gives no access to files, commands or catalogs.
+7. Finish signing in, close the window and press **F5**. Agent policy is ready to use. For manual mode, add an agent with **Advanced → New grant…**. Register the skills and MCP tools you need, then grant them to an agent.
 
 The public address and folders under review are shown on the PC screen. Do not put secrets in names. The pending list shows only the redirect host. It does not show the sign-in code, the redirect path or query, or the raw connection ID. Going **Back** from the review or refreshing the list means entering the code again.
 
@@ -134,7 +196,7 @@ When you retire or replace a grant, review again if the server reports new tasks
 
 ### Tools tab
 
-The order is ① prepare (make a file) → ② register (add it to this connection) → ③ grant to an agent. Registering alone lets no agent use anything. The list switches between registered catalogs and regular programs and shows only agents with grants in use. An entry that was never granted after registering, or has only expired or ended grants, shows “Not granted”. ilson keeps its eight outside MCP tools. The local tools and skills of approved catalogs are found inside pc_code. Preparing and registering work only on an active connection whose command limit is named programs or all commands.
+These instructions apply to **Advanced → Catalogs** in manual mode. Skip this procedure when using agent policies. The order is ① prepare (make a file) → ② register (add it to this connection) → ③ grant to an agent. Registering alone lets no agent use anything. The list switches between registered catalogs and regular programs and shows only agents with grants in use. An entry that was never granted after registering, or has only expired or ended grants, shows “Not granted”. ilson keeps its eight outside MCP tools. The local tools and skills of approved catalogs are found inside pc_code. Preparing and registering work only on an active connection whose command limit is named programs or all commands.
 
 ## Prepare an MCP catalog
 
@@ -202,7 +264,7 @@ node manager/tests/check.mjs --activity
 node --test test/engine/task-monitor.test.ts test/engine/activity.test.ts
 node manager/tests/check.mjs --lifecycle
 node manager/tests/check.mjs --language
-node manager/tests/package.mjs
+node manager/tests/package.mjs --desktop-manager
 ```
 
 `--first-run` checks, in an empty temporary home, reviewing and saving the address, starting and shutting down the server on a separate loopback port, accepting and no longer accepting new connections, and a mismatch with the fixed address. `--connections` uses three synthetic requests to check denying and approving, ending the remaining requests, the inactive state before sign-in and that existing grants are kept.

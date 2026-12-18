@@ -2,7 +2,7 @@
 
 **English** | [한국어](CATALOG.ko.md)
 
-A host such as Claude or a local editor manages its own MCP servers. Ilson does not import those registrations or sign-ins. On the PC, you select tools from a **stdio** or **Streamable HTTP** server, register them as a catalog on one connection and grant access to an agent. The connector still lists eight tools. Approved tools and skills appear **inside `pc_code`** alongside the seven ordinary functions.
+A host such as Claude or a local editor manages its own MCP servers. You can import selected server settings into Ilson. Sign-ins stay with the original host. On the PC, you select tools from a **stdio** or **Streamable HTTP** server, register them as a catalog on one connection and grant access to an agent. The connector still lists eight tools. Approved tools and skills appear **inside `pc_code`** alongside the seven ordinary functions.
 
 **Operators** — [Prepare](#prepare-on-the-pc) · [Register and grant access](#register-and-grant-access) · [Remove access](#retire-a-temporary-catalog) · [Troubleshoot](#troubleshooting) · [Skills](#add-a-skill-folder) · [Restrict inputs](#restrict-an-individual-tool) · [Isolate resources](#isolated-resources)
 
@@ -10,7 +10,7 @@ A host such as Claude or a local editor manages its own MCP servers. Ilson does 
 
 ## Prepare on the PC
 
-The optional Windows manager can prepare a manifest for one trusted stdio or Streamable HTTP server. Select an active connection with a named or all command ceiling, then open **Tools → Prepare MCP catalog…**. Confirmation launches a local program or connects to the selected URL to list tools. Select tools, optionally restrict their inputs, inspect the manifest and save a new file. The wizard uses a separate ilson home and does not import Codex or Claude Code settings. Windows account permissions still apply. Saving the manifest leaves registration and grants unchanged. See the manager guide (`MANAGER.md`, or `MANAGER.ko.md` in Korean) for details. The CLI steps below also support multi-server and skill catalogs.
+In the web manager, open **Server → Add MCP** and enter a URL or command, or select a configuration from another environment. Confirm to run or contact that server and list tools. Review tools and input limits, then install in the library. Register on a connection and grant access separately. See the [manager guide](manager/README.md) and [agent setup guide](docs/agent-setup.md). The CLI below can also prepare one file for several servers and skills.
 
 In the Windows manager, select a registered catalog and choose **Grant to an agent…**. This preselects **Named programs** and that catalog. If you start from **New grant…**, select both yourself. Check the catalog entries in the review before confirming. **Retire…** ends the agent’s entire grant, including any other selected programs. **Change grant…** replaces it with a new agent ID in one transaction.
 

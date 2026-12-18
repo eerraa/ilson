@@ -5,8 +5,10 @@ import { once } from 'node:events'
 import { join } from 'node:path'
 import { afterBuild, beforeBuild, compareInputs, inputReceipt, sampleBudget, savedState, trackInputs } from './inputs.ts'
 import { JobLog, outputPage } from './job-log.ts'
+import { homePath } from '../home.ts'
+import { isCatalogProgram } from './catalog-program.ts'
 import { CatalogPool, catalogTarget } from './catalog-pool.ts'
-import { walk } from './paths.ts'
+import { operationPath, walk } from './paths.ts'
 import { fail, failure, hash, send, size } from './protocol.ts'
 import type { Args, Call, Config, Result } from './protocol.ts'
 import type { Journal, Row, StatusRow } from './journal.ts'
@@ -105,19 +107,23 @@ export class Jobs {
     return version
   }
 
-  prepare(args: Args<'pc_exec'>) {
+  prepare(args: Args<'pc_exec'>, programs = this.config.programs) {
     const config = this.config
     if (config.commands === 'none') fail('denied', 'Commands disabled')
     let env: Record<string, string> | undefined
     let program: string, argv: string[], shell: Shell | undefined
-    const entry = 'program' in args ? config.programs.find(p => p.name === args.program) : undefined
+    const entry = 'program' in args ? programs.find(p => p.name === args.program) : undefined
+    if (config.policyRoots && 'program' in args && args.program.startsWith('catalog-sync-') && !entry)
+      fail('denied', 'Synced tool is not available in this call')
     // Even under all, an explicitly bound catalog keeps its fixed argv and clean environment.
     const named = config.commands === 'named' || !!entry
     if (named) {
       if (!('program' in args) || args.cwd !== '.') fail('denied', 'Named program at root required')
       if (!entry || !/^[a-z]:[\\/]/i.test(entry.path) || /\.(bat|cmd)$/i.test(entry.path)) fail('denied', 'Program not allowed')
       program = entry.path
-      env = entry.env
+      // The named launcher clears the owner environment. Forward the resolved
+      // profile only to our fixed catalog bridge, never to arbitrary programs.
+      env = isCatalogProgram(entry) ? { ...entry.env, ILSON_HOME: homePath() } : entry.env
       argv = [...entry.args, ...args.args]
     } else if ('script' in args) {
       shell = args.shell
@@ -129,7 +135,10 @@ export class Jobs {
       argv = args.args
     }
     const seconds = Math.min(args.timeoutSeconds ?? 600, config.limits.maxRunSeconds)
-    const fingerprint = hash(JSON.stringify(['pc_exec', config.root, args.cwd.replaceAll('\\', '/'),
+    // A relative folder keeps its historical key. An absolute one, possible only with policy roots,
+    // is keyed by its validated root spelling, so it is refused here before any reservation.
+    const cwd = config.policyRoots && /^[A-Za-z]:[\\/]/.test(args.cwd) ? operationPath(config, args.cwd) : args.cwd.replaceAll('\\', '/')
+    const fingerprint = hash(JSON.stringify(['pc_exec', config.root, cwd,
       shell, 'program' in args ? args.program : undefined, program, argv, seconds, ...(env ? [env] : []),
       ...(args.track ? [{ track: args.track }] : []), ...(args.produces ? [{ produces: args.produces }] : [])]))
     // Fingerprint the original argv as before, never the constant transport wrapper.
@@ -157,7 +166,7 @@ export class Jobs {
       // Start and non-exited outcomes report the same paths, never pre-build stamps.
       const unknownOutputs = outputs?.map(({ path }) => ({ path, state: 'unknown' as const }))
       const options = plan.named ? namedOptions(config, plan.env) : []
-      const catalog = catalogTarget(config, args)
+      const catalog = catalogTarget(call.programs ? {...config,programs:call.programs} : config, args)
       const target = catalog?.reusable
       const ms = Math.ceil(plan.seconds * 1000)
       const started = join(config.stateDir, job + '.started')
@@ -447,10 +456,10 @@ export class Jobs {
     if (live && wait) await waitFor(live.done, call, call.waitMs(wait))
     const current = refresh ? this.journal.get('job', row.job) : row
     if (!current) fail('not_found', 'Unknown job')
-    const status = this.status(current)
-    this.attachEvidence(status, current)
-    const result: Result = { ...status, ...(args.cancel && { cancellation: status.status === 'running' ? 'requested' : 'ended' }) }
-    if (status.status === 'failed_to_start') return result
+    const result = this.status(current)
+    this.attachEvidence(result, current)
+    if (args.cancel) result.cancellation = result.status === 'running' ? 'requested' : 'ended'
+    if (result.status === 'failed_to_start') return result
     // A job result is authoritative even if its optional output cannot be read.
     try { return this.output(result, offset) } catch (e) {
       if (!(e instanceof Error) && !call.effect) throw e

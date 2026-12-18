@@ -8,16 +8,15 @@ By the end of this guide, an agent will have read `hello.txt` and you will have 
 
 ## Install on Windows x64
 
-1. Install [Node.js 24 or later](https://nodejs.org/en/download). For the Windows manager also install the [.NET 8 Desktop Runtime for x64](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-2. Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.7/Ilson-0.0.7-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.7/SHA256SUMS.txt). Run the following command in the download folder.
+Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.8/SHA256SUMS.txt). Run the following command in the download folder.
 
 ```powershell
-Get-FileHash .\Ilson-0.0.7-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Ilson-0.0.8-portable-windows-x64.zip -Algorithm SHA256
 ```
 
-If the hash matches, extract the whole ZIP to a new folder only trusted users can modify. Open PowerShell there. Look for `src/cli.ts`, `node_modules`, `bin/launcher.exe` and `bin/logon.exe`. Extraction leaves the server and startup settings alone.
+When the hash matches, extract the entire ZIP into a new folder only you can modify. Open `Ilson.exe` or use the bundled `.\node.exe` for CLI commands from the same folder. See the [portable guide](../manager/README.md#portable-zip) for updates.
 
-**Before starting the server**, arrange a stable public HTTPS address that forwards to the local router (default `http://127.0.0.1:8795`). You provide the address and forwarding. On the PC use the origin alone, such as `https://<ilson-host>`. Use `https://<ilson-host>/mcp` in the connector. Keep the original address on an existing installation.
+**Before starting the server**, arrange a stable public HTTPS address that forwards to the local router (default `http://127.0.0.1:24026`). You provide the address and forwarding. On the PC use the origin alone, such as `https://<ilson-host>`. Use `https://<ilson-host>/mcp` in the connector. Keep the original address on an existing installation.
 
 ## Make a test folder
 
@@ -33,9 +32,23 @@ $demo
 
 ## Option A · Windows manager
 
-1. Open `Ilson.exe`. Follow [First run](../manager/README.md#first-run) to start the server and approve the connection. Use the printed `$demo` path. Keep writing and commands off.
-2. In **Access → New grant…**, choose the same folder and read-only access. Under **Period → Custom**, enter `0.25` hours (15 minutes). Use `reader7` as the agent ID. Review and confirm.
+1. Open `Ilson.exe`. Follow [Web manager](../manager/README.md#web-manager) to start the server and approve the connection. For this 15-minute example, select **Manual** instead of the default full access. Use the printed `$demo` path. Keep writing and commands off.
+2. In **Access → Advanced → New grant…**, choose the same folder and read-only access. Under **Period → Custom**, enter `0.25` hours (15 minutes). Use `reader7` as the agent ID. Review and confirm.
 3. Skip the CLI steps. Continue to [the first read](#read-one-file).
+
+### Connect Ilson in ChatGPT on the web
+
+If this account already has the Ilson plugin, type `@` in a new chat and select it.
+
+1. In Ilson **Overview**, check that the server is running and copy the **MCP address**. It starts with `https://` and ends in `/mcp`. The manager's `127.0.0.1` address works only on this PC.
+2. In [ChatGPT Plugins](https://chatgpt.com/plugins), select **+ → Add custom MCP server**. Name it `ilson`, paste the address into **Server URL** and choose **OAuth**. If asked, choose dynamic client registration (DCR). Leave static client credentials blank.
+3. Just before creating the plugin, confirm **Overview → Accept a connection… → Accept for 5 minutes…** in Ilson. In ChatGPT, review and acknowledge the risk warning and select **Create as a plugin**. Keep the sign-in page open.
+4. Enter the code from that page only in **Accept a connection** on the PC. Check that the request time matches your sign-in and the redirect host is `chatgpt.com`. Name the connection and choose a policy. The folder is optional. Unless you choose Manual, leaving it blank creates a dedicated work folder on approval. Select **Review approval → Approve connection**. For the example above, choose **Manual**, select only `$demo` and leave writes and commands off.
+5. Finish signing in, review the tools and install the plugin in ChatGPT. The default **Full access** needs no further grant. For the manual example, grant access under **Connections and access → Advanced** as above. Select `@ilson` in a new chat and [read one file](#read-one-file).
+
+**Existing and new connections using agent policies follow enabled skills, MCP servers and the harness on this PC.** Use Skills and MCP servers for individual switches and Settings for the harness. Under **Connections and access → Per-connection settings…**, exclude specific items or turn off a group. Excluding items still includes future additions. Reset there to follow all global settings again.
+
+On the older interface, start in **Settings → Apps → Create**. If creation is unavailable, check [OpenAI's account and workspace permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). If the five minutes expire, accept connections again on the PC before retrying in ChatGPT.
 
 ## Option B · PowerShell
 
@@ -100,4 +113,4 @@ node src/cli.ts grants --json
 
 In the CLI, confirm `ended: true` and `reason: "ended by owner"`. In either workflow repeat the `pc_read` request. Expect `denied`. You cannot reuse that ID on this connection.
 
-The connection remains. **Only for a dedicated demo connection**, verify the label and revoke it in **Scope → Revoke connection…** or run `node src/cli.ts revoke $connection` and confirm `revoked: true` in `connections --json`. Then remove the demo folder.
+The connection remains. **Only for a dedicated demo connection**, verify the label and revoke it in **Connections and access → Disconnect…** or run `node src/cli.ts revoke $connection` and confirm `revoked: true` in `connections --json`. Then remove the demo folder.

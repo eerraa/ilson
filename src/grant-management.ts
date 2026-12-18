@@ -5,7 +5,8 @@ import { resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { planGrant } from './cli.ts'
-import { agentPattern, expired, grantRows, renewalBlock } from './grants.ts'
+import { untilRevoked } from './grant-life.ts'
+import { grantEdition, agentPattern, expired, grantRows, renewalBlock } from './grants.ts'
 import { display } from './inventory.ts'
 import { hash, routerStatus, stopped, type Ceiling } from './state.ts'
 import { connectionTasks } from './task-monitor.ts'
@@ -21,7 +22,7 @@ const base = {
 }
 const hours = z.number().positive().max(8760)
 const rights = {
-  hours, folder: z.string().regex(/^[a-z]:[\\/][^:\x00-\x1f]+$/i), write: z.boolean(),
+  hours, folder: z.string().regex(/^[a-z]:[\\/][^:\x00-\x1f]*$/i), write: z.boolean(),
   commands: z.enum(['none', 'named', 'all']),
   catalogs: z.array(z.string().regex(catalogLabel)).max(1024),
   programs: z.array(z.string().min(1).max(40)).max(1024),
@@ -29,7 +30,8 @@ const rights = {
 // The running tasks of `agent` that the owner saw in the review, returned unchanged with the apply step.
 const tasks = z.array(z.string().regex(/^[A-Za-z0-9_-]{8}$/)).max(1024).nullable().optional()
 const request = z.discriminatedUnion('action', [
-  z.strictObject({ ...base, ...rights, action: z.literal('add') }),
+  z.strictObject({ ...base, ...rights, action: z.literal('add'), persistent:z.boolean().optional() }),
+  z.strictObject({ ...base, ...rights, action:z.literal('edit'), tasks, keepExpiry:z.boolean().optional(), persistent:z.boolean().optional() }),
   // Ends `agent` and issues `next` in one transaction. Never reuses an id.
   z.strictObject({ ...base, ...rights, action: z.literal('replace'), next: agentId, tasks }),
   z.strictObject({ ...base, action: z.literal('renew'), hours }),
@@ -37,7 +39,7 @@ const request = z.discriminatedUnion('action', [
   z.strictObject({ ...base, action: z.literal('inspect') }),
 ])
 type Request = z.infer<typeof request>
-type Rights = Extract<Request, { action: 'add' | 'replace' }>
+type Rights = Extract<Request, { action: 'add' | 'replace' | 'edit' }>
 
 function addArgs(id: string, agent: string, input: Rights, ceiling: Ceiling) {
   const args = ['add', id, agent, '--hours', String(input.hours), '--folder', input.folder, '--commands', input.commands]
@@ -92,7 +94,7 @@ function agentTasks(db: DatabaseSync, key: string, agent: string, time: number) 
 // Ending a grant stops its worker. A review binds the router run and the running tasks the owner saw.
 // The apply step returns those tasks: one that ended since then does not block an urgent retirement,
 // but any task not in the review, a restart, or a change in whether tasks can be checked asks for a new review.
-function taskBinding(db: DatabaseSync, input: Extract<Request, { action:'end' | 'replace' }>, time: number) {
+function taskBinding(db: DatabaseSync, input: Extract<Request, { action:'end' | 'replace' | 'edit' }>, time: number) {
   const current = agentTasks(db, input.key, input.agent, time)
   const seen = input.revision ? input.tasks?.slice().sort() ?? null : current.refs
   return {
@@ -115,38 +117,49 @@ function review(db: DatabaseSync, input: Request, now: () => number) {
   const time = now()
   const live = !!routerStatus(db, time)?.live
   const paused = stopped(db)
-  if ((action === 'end' || action === 'replace') && input.tasks !== undefined && !revision) refuse('invalid')
+  if ((action === 'end' || action === 'replace' || action === 'edit') && input.tasks !== undefined && !revision) refuse('invalid')
 
-  if (action === 'replace') {
-    if (input.next === agent) refuse('duplicate')
+  if (action === 'replace' || action === 'edit') {
+    const editing = action === 'edit'
+    const target = editing ? agent : input.next
+    if (!editing && target === agent) refuse('duplicate')
+    if (editing && input.keepExpiry && input.persistent) refuse('invalid')
     const ending = planGrant(db, ['end', id, agent], installation)
     const old = ending.previous!
     const wasExpired = expired(db, old, time, false)
     const before = describe(old, ceiling, false, false)
-    const args = addArgs(id, input.next, input, ceiling)
-    const issuing = planGrant(db, args, installation)
+    if (editing && (old.ended || wasExpired)) refuse('ended')
+    const keepUntil = editing && input.keepExpiry ? old.expires : undefined
+    if (keepUntil && keepUntil !== untilRevoked && (input.write || input.commands !== 'none') &&
+        keepUntil-time > 72*3600000) refuse('duration')
+    const persistent = editing && !!input.persistent
+    const args = addArgs(id, target, input, ceiling)
+    const issuing = planGrant(db, args, installation, { edit:editing, persistent, keepUntil })
     const after = describe(issuing.row, ceiling, true, true)
     const { duration } = issuing
+    const expires = keepUntil ?? (persistent ? untilRevoked : time+duration)
     const tasks = taskBinding(db, input, time)
     // The review also states whether the server is on and accepting requests.
-    const token = hash(JSON.stringify(['replace', connection, agent, old, args, issuing.row, duration, wasExpired,
+    const token = hash(JSON.stringify([action, connection, agent, old, args, issuing.row, duration, wasExpired,
+      grantEdition(db,id,agent), keepUntil, persistent,
       live, paused, tasks.value]))
     if (revision) {
       if (token !== revision) refuse('stale')
       tasks.check()
       // Both succeed or the surrounding transaction rolls back and the old grant stays.
-      ending.commit(time)
+      if (!editing) ending.commit(time)
       issuing.commit(time)
-      return { status:'ok', step:'apply' as const, expires:time + duration }
+      return { status:'ok', step:'apply' as const, expires }
     }
     return { status:'ok', step:'preview' as const, revision:token, live, paused, tasks:tasks.seen,
       previous:{ agent, folder:old.root, current:old.expires, wasExpired, running:tasks.seen?.length ?? null, ...before },
-      next:{ agent:input.next, folder:issuing.row.root, ...after }, expires:time + duration }
+      next:{ agent:target, folder:issuing.row.root, ...after }, expires }
   }
 
   const args = action === 'add' ? addArgs(id, agent, input, ceiling) : [action, id, agent]
   if (action === 'renew') args.push('--hours', String(input.hours))
-  const plan = action === 'inspect' ? undefined : planGrant(db, args, installation)
+  const persistent = action === 'add' && !!input.persistent
+  const plan = action === 'inspect' ? undefined : planGrant(db, args, installation, {persistent})
   const previous = plan ? plan.previous : grantRows(db, id, agent)[0]
   const row = plan?.row ?? previous
   if (!row) refuse('ended')
@@ -163,15 +176,16 @@ function review(db: DatabaseSync, input: Request, now: () => number) {
   const { duration } = plan
   // A retirement depends on the tasks it stops and the router run, not on blocked requests,
   // so the owner can block requests and still retire without a new review.
-  const token = hash(JSON.stringify([connection, args, row, duration, wasExpired, tasks?.value ?? null]))
+  const token = hash(JSON.stringify([connection, args, row, duration, wasExpired, tasks?.value ?? null, persistent, grantEdition(db,id,agent)]))
+  const expires = persistent ? untilRevoked : duration ? time + duration : null
   if (revision) {
     if (token !== revision) refuse('stale')
     tasks?.check()
     plan.commit(time)
-    return { status:'ok', step:'apply' as const, expires: duration ? time + duration : null }
+    return { status:'ok', step:'apply' as const, expires }
   }
   return { status:'ok', step:'preview' as const, revision:token, ...details, ...(tasks ? { tasks:tasks.seen } : {}),
-    expires: duration ? time + duration : null }
+    expires }
 }
 
 // checkedPath() rejects these. The owner sees one specific status, not a generic error.

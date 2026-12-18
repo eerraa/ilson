@@ -77,6 +77,15 @@ test('findTools and listGroups answer from granted catalogs only, without starti
   assert.deepEqual(events(), before)
 
   // Use only the file index and one chosen resource. Nothing else enters the agent's reply.
+  const detail = await granted.ok('pc_code', { script: `
+    return [await api("mcp__skills__example"), await api("mcp__local__read_text")]
+  ` })
+  assert.deepEqual(detail.calls, [])
+  assert.match(detail.value[0], /nextListCursor as cursor with list:true.*nextCursor.*fresh op per page/)
+  assert.match(detail.value[0], /dependencies grant no permissions/)
+  assert.doesNotMatch(detail.value[1], /SKILL\.md|nextListCursor/)
+  assert.deepEqual(events(), before)
+
   const selected = await granted.ok('pc_code', { script: `
     const [hit] = await findTools("invoices", {namespace:"skills",limit:1})
     if (hit?.name !== "mcp__skills__example") return "missing"

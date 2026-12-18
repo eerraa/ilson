@@ -6,9 +6,15 @@
 
 Give an agent access to a repository so it can fix code, build the project and run tests. Ilson provides file and command tools on your PC, a general-purpose harness that guides agents through verification, and the skills and MCP tools you approve. **The harness is still in development.**
 
-**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.7/Ilson-0.0.7-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
+**[Portable ZIP](manager/README.md#portable-zip)** builds run from `Ilson.exe` after extraction. Settings, skills and MCP configurations live in `%USERPROFILE%\.ilson` so you can replace the program at the same path.
 
-Ilson 0.0.7 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
+**The web manager** runs on the local PC. The work folder is optional during pairing. **Full access** is selected by default and allows the approved client to run commands as the current Windows user.
+
+To delegate setup to a local agent, share the [agent setup guide](docs/agent-setup.md). Start with `.\node.exe src/setup.ts --help` from the portable folder.
+
+**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
+
+Ilson 0.0.8 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
 
 ## Set up an agent’s workspace on your PC
 
@@ -134,6 +140,6 @@ In [this working example](docs/agent.md#compare-test-runs), one `pc_code` call r
 
 ## Before you connect
 
-You need Windows x64, Node.js 24+ and a public HTTPS address that forwards to your PC. The optional manager requires the .NET 8 Desktop Runtime. [Verify the ZIP and try a 15-minute read-only grant](docs/start.md) or [build from source](docs/build.md).
+You need Windows x64 and a public HTTPS address that forwards to your PC. The portable ZIP includes Node.js and runs without .NET. [Verify the ZIP and try a 15-minute read-only grant](docs/start.md) or [build from source](docs/build.md).
 
 **Start with file access only.** File tools stay inside the granted folder. Programs you allow can reach other files with your Windows account’s permissions. An agent can send what it reads back to the chat.

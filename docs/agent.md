@@ -8,9 +8,13 @@ Use the agent ID from the PC owner. The first two examples use the read-only `re
 
 A host can opt into `createWorkflow` in `src/workflow.ts` for each task. The host supplies authorized operations and a fingerprint of all inputs. The workflow orders inspection, optional preflight, editing and the assigned check. A `verified` result means the check passed for that revision. Recheck `status()` before reporting and withhold acceptance while busy or if inputs differ. This module never calls a model or grants access. A standalone MCP connection does not activate it.
 
+Ilson requires no separate guide file or grant to read one. Confirm the task and scope with the host. Before making changes, read `.` with `pc_read` and compare `folder` with the assigned root. When space permits, the first page shows the current grant's `access.write` and `access.commands`. Do not infer permission from missing fields. Stop the affected step and report any mismatch or refusal. Ilson checks permission and expiry on each call.
+
+Within `pc_code`, use `listGroups()`, `findTools()` and `api(name)` only as needed. Call a known tool directly when you know its arguments. Tools mentioned by a skill require their own approval. After failure or an uncertain result, inspect the job and file versions. Keep the same `op` and arguments when retrying the same effect. Use a fresh `op` for a new check after edits.
+
 ## Verification guidance
 
-The manager's harness switch applies to all connections in this Ilson home. It defaults to on. Each fresh tool list includes one short verification guide in the `pc_code` description. Follow any checks assigned to the task. Otherwise, probe the most likely failure and a nearby case, then repeat the check after a fix. For visual work, inspect the render and the relevant detail. Report the evidence and any remaining gaps.
+The manager's harness switch applies to all connections in this Ilson home. It defaults to on. The server sends brief workflow instructions at MCP initialization and repeats the verification guidance in the `pc_code` description. Follow any checks assigned to the task. Otherwise, probe the most likely failure and a nearby case, then repeat the check after a fix. For visual work, inspect the render and the relevant detail. Report the evidence and any remaining gaps.
 
 The owner can also run `node src/cli.ts harness status --json` and replace `status` with `on` or `off` to change the setting. Refresh the tool list or reconnect if a client cached the old description. This preference leaves permissions and running work unchanged and starts no verification process.
 

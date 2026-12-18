@@ -1,5 +1,6 @@
 import { verificationGuide } from './harness.ts'
 import { z } from 'zod'
+import type { Policy } from './policy-store.ts'
 import type { Agents, Tool } from './agents.ts'
 import { agentPattern } from './grants.ts'
 import type { ToolProvider } from './router.ts'
@@ -9,7 +10,7 @@ import { jobOutputs } from './worker/job-outputs.ts'
 import type { Png } from './worker/images.ts'
 
 const general = '\nRelative paths. 1 MiB/call. Check error.code. Back off on busy. '
-const access = 'Only owners can undo time expiry, keeping agent id and op history. Other ends are permanent. ' +
+const access = 'Owners can renew time expiry with agent id and op history. Other ends are permanent. ' +
   'denied means no change by this call. If blocked, report to whoever launched you and stop.'
 const repeat = 'Lost reply, deadline or worker_lost or withheld may hide effects. On retry, keep the same op and arguments even after access returns. ' +
   'If you joined a running op, denied says nothing about its outcome. '
@@ -35,7 +36,7 @@ const recovery: Record<Tool, string> = {
 }
 const descriptions: Record<Tool, string> = {
   pc_code: 'Run a raw async JavaScript body on the PC: chain several steps in one request and return one filtered summary. ' +
-    'Know the exact name and arguments? Call it without a lookup. Pass agent only outside. ' +
+    'Know the exact name and arguments? Call it without a lookup. Omit agent inside scripts. ' +
     'Inside: await tools.pc_read({path:"notes.txt"}); granted MCP tools and skills: await tools.mcp__group__name({op,input}). ' +
     'Check each result.error?.code before using it. Keep job for pc_job. Use Promise.all for independent reads. Changes serialize but may overlap reads. Await dependencies. ' +
     'Unsure? await findTools("what",{namespace,limit}) for names and hints or await listGroups() for granted groups. ' +
@@ -52,20 +53,20 @@ const descriptions: Record<Tool, string> = {
     'calls lists admitted calls in order with tool, durationMs, code and op if supplied within 256 UTF-16 units. ' +
     'compact_reads groups adjacent successful reads of the same file/search tool with count and summed durationMs. ' +
     'An ok means the tool answered. For pc_exec check status and code. If the value is lost, query pc_job by op.',
-  pc_read: 'Read UTF-8 text or list folders including dotfiles.\nUse . for root. Join text verbatim. Pass nextCursor as cursor until null. ' +
+  pc_read: 'Read UTF-8 text or list folders.\nIncludes dotfiles. Read . before changes. Check folder and access if present. Stop on mismatch. Join text verbatim. Pass nextCursor as cursor until null. ' +
     'A final LF can leave endLine < totalLines at EOF. When partialLine is false, offset endLine + 1 with version also works for more. On changed reread. ' +
-    'Over 64 MiB or 20,000 entries gives too_large. Directory cursors index fresh listings. folder is absolute.',
+    'Over 64 MiB or 20,000 entries gives too_large. Directory cursors index fresh listings.',
   pc_glob: 'Find files by name.\n*.ts matches at any depth. src\\**\\*.ts starts under the search folder. Pass paths directly to pc_read.' + search,
   pc_grep: 'Search lines by literal text or JS regex (literal:false).\nHits give path and 1-based pc_read line. Missing before/after mean []. ' +
     'truncated marks clipped hits, contextTruncated clipped context. Check skippedLines (>1 MiB) and nonText paths per page. Keep hits before the first non-text line (NUL or bad UTF-8).' + search,
   pc_write: 'Create, replace or append verbatim text.\nCreate makes missing parents. Supply pc_read version as base except on create. ' +
     'Returns next version. Check createdFolders and omittedFolders on failure. Use pc_edit for targeted changes.' + file,
-  pc_edit: 'Edit one file. For multiple files, check:true on each first.\nIf all return checked:true, repeat without check. No rollback.\nCopy whitespace, merge overlaps, keep targets unique. ' +
+  pc_edit: 'Edit one file.\nFor multiple files, check:true on each first. If all return checked:true, repeat without check. No rollback.\nCopy whitespace, merge overlaps, keep targets unique. ' +
     'Preserves BOM and local line endings by default. Use exact:true for verbatim edits. Returns version plus optional replacements, ' +
     'firstChangedLine (pc_read offset) and diff at original UTF-16 offsets. Reread if truncated.' + file,
   pc_exec: 'Use op with program + args or shell + script.\nUse shell for .cmd/.bat and built-ins.\nNamed programs require root cwd. Git Bash allows 32,000 UTF-16 units. ' +
-    'For checks set track to source and test paths. Rebuild after edits with a new op and produces for generated paths. Check exit 0, inputs.state and outputs.state. Unchanged outputs are unknown. match compares snapshots only. Test the rebuilt files. Wait 30 s, cap 100 s. Use waitSeconds:0 to submit, pc_job to collect.' + output + job,
-  pc_job: 'List jobs or collect by job or op. After interruption use review:true.\nPage with cursor for edits and tracked jobs. Check exit codes and current states. Reread saved paths. For edits alone use edits:true.\nSet waitSeconds to wait (default 0, cap 100 s). ' +
+    'For checks set track to source and test paths. Rebuild after edits with a new op and produces for generated paths. Verify exit 0 and match on all tracked inputs and outputs. Unchanged outputs are unknown. match compares snapshots only. Test the rebuilt files. Wait 30 s, cap 100 s. Use waitSeconds:0 to submit, pc_job to collect.' + output + job,
+  pc_job: 'List jobs or collect by job or op.\nAfter interruption use review:true. Page with cursor for edits and tracked jobs. Check exit codes and current states. Reread saved paths. For edits alone use edits:true.\nSet waitSeconds to wait (default 0, cap 100 s). ' +
     'Poll while running even if more is false. After exit read while more. Start at zero for missed output. Use returned byte offsets. ' +
     'Back off at incomplete UTF-8. outputTruncated marks discarded bytes, outputRemoved an unavailable log. ' +
     'Use cancel:true with one selector. A withheld cancellation may have run. Call pc_job again to confirm. For pc_code use scriptOutput with cursor alone even without commands. ' +
@@ -141,18 +142,35 @@ function result(value: Record<string, unknown>, isError = false, images: Png[] =
     ...(isError && Buffer.byteLength(text) <= 4096 && { structuredContent: value }) }
 }
 
-export function provide(engine: Agents, arrival: number, signal: AbortSignal, guide = () => verificationGuide): ToolProvider {
+export function provide(engine: Agents, arrival: number, signal: AbortSignal, guide = () => verificationGuide, defaultAgent?:string, policy?:Policy): ToolProvider {
   return ({ server }, connection) => {
     server.registerCapabilities({ tools: {} })
     server.setRequestHandler('tools/list', () => {
       const text = guide()
-      return { tools: text ? tools.map(tool => tool.name === 'pc_code'
-        ? { ...tool, description: tool.description + '\n' + text } : tool) : tools }
+      if (policy) {
+        const hint = '\nConnection policy: '+policy.sandbox+', approvals: '+policy.approval+
+          '. Omit agent to use "'+policy.agent+'". Relative paths start in project 1. Local absolute drive paths also accepted.'+
+          ' For pending approval, stop and ask the owner to review, then retry identically.'+
+          ' Read a project folder before changes. Apply owner-approved projectGuidance only under its source folder.'+
+          ' projectGuidancePending means the owner can review AGENTS.md in Ilson under Connections > Project instructions. It grants no permissions.'
+        return { tools:tools.map(tool=>{
+          const input = tool.inputSchema as typeof tool.inputSchema & {required?:string[]}
+          const schema = {...input,required:input.required?.filter(name=>name!=='agent')}
+          return {...tool,inputSchema:schema,description:tool.description.replace('Relative paths. ','')+hint+
+            (text && tool.name==='pc_code' ? '\n'+text : '')}
+        }) }
+      }
+      // The ID is public to this connection, never its folder. Keep agent required
+      // and honor an explicit, narrower assignment even in full-access mode.
+      const hint = defaultAgent ? '\nFull access is enabled. Use agent "' + defaultAgent + '" unless assigned a different agent.' : ''
+      return { tools: tools.map(tool => ({ ...tool, description: tool.description + hint +
+        (text && tool.name === 'pc_code' ? '\n' + text : '') })) }
     })
     server.setRequestHandler('tools/call', async ({ params }) => {
       const tool = params.name as Tool
       // The dispatcher checks the grant before validating the remaining arguments.
-      const parsed = selector.safeParse(params.arguments)
+      const parsed = selector.safeParse(policy && params.arguments?.agent===undefined
+        ? {...params.arguments,agent:policy.agent} : params.arguments)
       const error = parsed.success ? undefined : failure(parsed.error)
       const { agent: _, ...args } = params.arguments ?? {}
       const session = params._meta?.['openai/session']

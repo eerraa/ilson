@@ -1,5 +1,5 @@
 import { load } from './files.ts'
-import { walk } from './paths.ts'
+import { absoluteName, locate, walk } from './paths.ts'
 import { fail, failure } from './protocol.ts'
 import type { Call, Config } from './protocol.ts'
 import type { Journal } from './journal.ts'
@@ -48,7 +48,13 @@ export function trackInputs(config: Config, paths: string[], call: Call, journal
   })
   // Bind each input to the most recent declared writer at launch, never to a
   // later rebuild. Missing history is not evidence of freshness.
-  const key = (path: string) => path.replaceAll('\\', '/').toLowerCase()
+  // A relative and an absolute spelling of the same file name the same producer output.
+  const key = (path: string) => {
+    try {
+      const place = locate(config, path)
+      return absoluteName(place.box, place.names).toUpperCase()
+    } catch { return path.replaceAll('\\', '/').toLowerCase() }
+  }
   for (const row of journal.recentBuilds()) {
     const files = JSON.parse(row.produced) as Tracked[]
     let success: boolean | undefined

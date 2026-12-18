@@ -26,6 +26,26 @@ node install.mjs --to "<ILSON_APP>"
 Set-Location -LiteralPath "<ILSON_APP>"
 ```
 
-기본 설치에는 서버와 CLI가 포함됩니다. 관리 앱을 포함하려면 .NET 8 SDK를 설치하고 위 설치 명령 대신 [관리 앱 설치 절차](../manager/README.ko.md#설치)를 따르세요. 설치할 때마다 새 경로를 쓰세요.
+기본 설치에는 서버와 CLI가 포함됩니다. 웹 관리 화면과 전용 실행기를 포함하려면 Windows x64용 Node.js 24.18.0과 Windows SDK 리소스 컴파일러를 사용해 위 설치 명령 대신 [관리 앱 설치 절차](../manager/README.ko.md#설치)를 따르세요. 설치할 때마다 새 경로를 쓰세요.
+
+## 포터블 ZIP 빌드
+
+Windows x64용 Node.js 24.18.0과 Windows SDK 리소스 컴파일러로 소스 루트에서 실행합니다. 새 오프라인 빌드만 압축하며 사용자 홈과 기존 설치본은 포함하지 않습니다. 출력 폴더에 생성된 ZIP의 실제 경로로 `<ZIP>`을 바꾸세요.
+
+```powershell
+node manager/build-portable.mjs "<OUTPUT>"
+node manager/tests/portable.mjs "<ZIP>"
+```
+
+[포터블 사용법](../manager/README.ko.md#포터블-zip)
+
+## 독립 설치기 빌드
+
+깨끗한 `--manager` 빌드를 만들고 소스 루트에서 아래 명령을 실행하세요. 첫 명령은 설치본과 같은 버전의 새 파일을 만듭니다. 두 번째 명령은 임시 위치에서 설치와 복구, 모의 버전 업데이트, 제거를 시험합니다. 출력 파일은 설치 폴더 밖에 두세요.
+
+```powershell
+node manager/build-setup.mjs "<ILSON_APP>" "<OUTPUT>\Ilson-Setup.exe"
+node manager/tests/setup.mjs "<OUTPUT>\Ilson-Setup.exe"
+```
 
 [클라이언트 연결](start.ko.md) · [기존 서버 업그레이드](operations.ko.md#업그레이드와-일시-중지)

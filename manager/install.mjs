@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { constants, copyFileSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildWebLauncher } from './build-web.mjs'
 import { dotnetEnv } from './dotnet-env.mjs'
 import { serverDocs } from '../scripts/doc-links.mjs'
 
@@ -19,7 +20,33 @@ export function installedManagerDoc(text) {
 }
 
 // Called only inside the server installer's new, unpublished staging directory.
-export function installManager(stage) {
+export function installManager(stage, desktop = false) {
+  if (desktop) installDesktop(stage)
+  else installWeb(stage)
+  for (const [source, target] of managerDocs) {
+    const text = installedManagerDoc(readFileSync(join(import.meta.dirname, source), 'utf8'))
+    writeFileSync(join(stage, target), text, { flag: 'wx' })
+  }
+}
+
+function installWeb(stage) {
+  if (process.platform !== 'win32' || process.arch !== 'x64' || process.version !== 'v24.18.0')
+    throw new Error('The bundled runtime and license require Windows x64 Node.js 24.18.0')
+  const web = join(import.meta.dirname, 'web')
+  const target = join(stage, 'manager/web')
+  mkdirSync(target, { recursive: true })
+  for (const file of readdirSync(web, { withFileTypes: true })) {
+    if (!file.isFile() || !/^[a-z0-9_-]+\.(?:html|js|css|svg)$/i.test(file.name))
+      throw new Error('Unexpected web asset')
+    copyFileSync(join(web, file.name), join(target, file.name), constants.COPYFILE_EXCL)
+  }
+  copyFileSync(process.execPath, join(stage, 'node.exe'), constants.COPYFILE_EXCL)
+  copyFileSync(join(import.meta.dirname, 'LICENSE.node'), join(stage, 'LICENSE.node'), constants.COPYFILE_EXCL)
+  buildWebLauncher(stage)
+  execFileSync(join(stage, 'Ilson.exe'), ['--check'], { cwd: stage, windowsHide: true })
+}
+
+function installDesktop(stage) {
   const output = mkdtempSync(join(tmpdir(), 'ilson-manager-'))
   try {
     execFileSync('dotnet', ['publish', join(import.meta.dirname, 'Ilson.csproj'),
@@ -30,10 +57,6 @@ export function installManager(stage) {
       const path = join(output, file)
       if (!lstatSync(path).isFile()) throw new Error('Expected a regular file: ' + file)
       copyFileSync(path, join(stage, file), constants.COPYFILE_EXCL)
-    }
-    for (const [source, target] of managerDocs) {
-      const text = installedManagerDoc(readFileSync(join(import.meta.dirname, source), 'utf8'))
-      writeFileSync(join(stage, target), text, { flag: 'wx' })
     }
   } finally {
     rmSync(output, { recursive: true, force: true, maxRetries: 5 })

@@ -249,5 +249,7 @@ export function outputPage(fd: number, facts: Result, offset: number, max: numbe
   const from = Math.max(gap?.end ?? 0, total - preview - 4)
   const tail = suffix(read(fd, capacity, from, total - from), preview, running)
   if (!tail.tail) return full
-  return { ...page(space - (size(tail.tail) - 2)), tail: tail.tail, tailStart: from + tail.start, tailEnd: from + tail.end }
+  // A final page already reserved its complete output when sizing the preview.
+  const body = full.more ? page(space - (size(tail.tail) - 2)) : full
+  return { ...body, tail: tail.tail, tailStart: from + tail.start, tailEnd: from + tail.end }
 }

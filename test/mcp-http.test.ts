@@ -5,18 +5,22 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { prepare, sourceSpec } from '../src/catalog.ts'
+import { execFileSync } from 'node:child_process'
+import { engine } from './engine/fixture.ts'
+import { prepare, registration, sourceSpec } from '../src/catalog.ts'
 import { bridge, grantedRoutes } from '../src/worker/catalog-binding.ts'
 import { dispatch } from '../src/worker/catalog-bridge.ts'
 import { buildCatalog } from '../src/worker/catalog-discovery.ts'
 import { lookup } from '../src/worker/catalog-lookup.ts'
 import { httpSpec, sandboxConnection } from '../src/worker/mcp-http.ts'
-import { accessToken, login } from '../src/worker/mcp-oauth.ts'
+import { startWebManager } from '../src/web-manager.ts'
+import { setTimeout as delay } from 'node:timers/promises'
+import { accessToken, login, loginSaved, logout } from '../src/worker/mcp-oauth.ts'
 
 async function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(),'ilson-http-'))
   const events: string[] = []
-  const flags = { changed: false, deny: false }
+  const flags = { changed: false, deny: false, requireLogin:false }
   const server = createServer(async (req, res) => {
     const send = (value: unknown) => {
       res.setHeader('content-type','application/json')
@@ -48,7 +52,7 @@ async function fixture(t: TestContext) {
     if (req.url !== '/mcp' || req.method !== 'POST') return void res.writeHead(405).end()
     const { method, id, params } = JSON.parse(raw)
     events.push(method)
-    if (flags.deny) return void res.writeHead(401).end('private diagnostic')
+    if (flags.deny || (flags.requireLogin && req.headers.authorization !== 'Bearer synthetic-second')) return void res.writeHead(401).end('private diagnostic')
     if (id === undefined) return void res.writeHead(202).end()
     const result = method === 'initialize'
       ? { protocolVersion:params.protocolVersion, capabilities:{ tools:{} }, serverInfo:{ name:'local', version:'1' } }
@@ -100,6 +104,121 @@ test('Streamable HTTP only lists on prepare and call, never on findTools or list
   flags.deny = true
   await assert.rejects(call(),{code:'mcp_failed'})
   assert.equal(events.filter(x=>x==='tools/call').length,1)
+})
+
+test('local manager shares OAuth with CLI, keeps callbacks private and cancels at session close', async t => {
+  const { root, url } = await fixture(t)
+  const links:URL[] = []
+  const session = await startWebManager(undefined, { root, open:async link => { links.push(link) } })
+  t.after(async () => { session.close(); await session.closed })
+  const { origin, hash } = new URL(session.url)
+  const target = { url:url.href, account:'demo' }
+  const call = async (step:string, input:object = target, status=200) => {
+    const response = await fetch(origin+'/api',{method:'POST',
+      headers:{origin,authorization:'Bearer '+hash.slice(1),'content-type':'application/json'},
+      body:JSON.stringify({op:'oauth',step,input})})
+    assert.equal(response.status,status)
+    const text = await response.text()
+    assert.doesNotMatch(text,/synthetic|authorize|callback|local-code|client_id|token|code_challenge|127\.0\.0\.1/i)
+    const value = JSON.parse(text).value
+    if (value) assert.deepEqual(Object.keys(value).sort(),['saved','state'])
+    return value
+  }
+  async function waitState(state:string) {
+    for (let i=0;i<100;i++) {
+      const result = await call('status')
+      if (result.state === state) return result.saved
+      await delay(50)
+    }
+    assert.fail('Missing state ' + state)
+  }
+  async function begin() {
+    assert.equal((await call('login')).state,'pending')
+    for (let i=0;!links.length && i<100;i++) await delay(50)
+    const link = links.shift()!
+    assert.equal(link.searchParams.get('code_challenge_method'),'S256')
+    const redirect = new URL(link.searchParams.get('redirect_uri')!)
+    redirect.searchParams.set('state',link.searchParams.get('state')!)
+    redirect.searchParams.set('code','local-code')
+    return redirect
+  }
+  await call('login',{...target,url:url.href+'?bad=1'},400)
+  await call('login',{...target,account:'../invalid'},400)
+  assert.deepEqual(await call('status'),{saved:false,state:'idle'})
+  const first = await begin()
+  assert.equal((await call('login',{...target,account:'other'})).state,'busy')
+  assert.equal((await call('login')).state,'pending')
+  assert.equal((await fetch(first)).status,200)
+  assert.equal(await waitState('succeeded'),true)
+  assert.ok(loginSaved(url,'demo',root))
+  const cancelled = await begin()
+  assert.deepEqual(await call('cancel'),{saved:true,state:'cancelled'})
+  await assert.rejects(fetch(cancelled))
+  const retry = await begin()
+  assert.equal((await fetch(retry)).status,200)
+  assert.equal(await waitState('succeeded'),true)
+  const late = await begin()
+  logout(url,'demo',root)
+  await fetch(late)
+  assert.equal(await waitState('failed'),false)
+  assert.equal((await fetch(await begin())).status,200)
+  assert.equal(await waitState('succeeded'),true)
+  assert.deepEqual(await call('logout'),{saved:false,state:'idle'})
+  assert.equal(loginSaved(url,'demo',root),false)
+  const last = await begin()
+  session.close()
+  await session.closed
+  await assert.rejects(fetch(last))
+  assert.deepEqual(readdirSync(root),[])
+})
+
+test('one profile shares OAuth across manager, CLI and isolated catalog execution only', async t => {
+  const f = await engine(t, {}, {}, false, Date.now)
+  const c = await f.connect()
+  const { url, flags, events } = await fixture(t)
+  flags.requireLogin = true
+  const session = await startWebManager(undefined, { open:async link => {
+    const redirect = new URL(link.searchParams.get('redirect_uri')!)
+    redirect.searchParams.set('state',link.searchParams.get('state')!)
+    redirect.searchParams.set('code','local-code')
+    assert.equal((await fetch(redirect)).status,200)
+  } })
+  t.after(async () => { session.close(); await session.closed })
+  const { origin,hash } = new URL(session.url)
+  const oauth = async (step:string) => {
+    const res = await fetch(origin+'/api',{method:'POST',
+      headers:{origin,authorization:'Bearer '+hash.slice(1),'content-type':'application/json'},
+      body:JSON.stringify({op:'oauth',step,input:{url:url.href,account:'demo'}})})
+    assert.equal(res.status,200)
+    return (await res.json() as { value:{state:string,saved:boolean} }).value
+  }
+  assert.equal((await oauth('login')).state,'pending')
+  for (let i=0; i<150 && (await oauth('status')).state === 'pending'; i++) await delay(50)
+  assert.equal((await oauth('status')).state,'succeeded')
+  const dir = join(f.home,'oauth')
+  const [file] = readdirSync(dir)
+  assert.match(file!,/^[a-f0-9]{64}[.]dpapi$/)
+  assert.doesNotMatch(readFileSync(join(dir,file!),'utf8'),/synthetic|test-client/)
+  const saved = (home:string) => JSON.parse(execFileSync(process.execPath, [
+    join(import.meta.dirname,'../src/worker/mcp-oauth.ts'),'status',url.href,'demo',
+  ],{env:{...process.env,ILSON_HOME:home},windowsHide:true,encoding:'utf8'})).saved
+  assert.equal(saved(f.home),true)
+  assert.equal(saved(join(f.root,'another profile')),false)
+  const source = { http:{url:url.href,auth:{oauth:'demo'}},namespace:'catalog',summary:'Demo',
+    tools:['sample'],isolatedHome:true }
+  const {json,digest} = await prepare({mcp:[source]})
+  const path = join(f.root,'catalog.json')
+  writeFileSync(path,json)
+  await f.run(...registration(c.connection,'demo',path,digest))
+  const a = await c.add('reader',['--commands','named','--catalog','demo'])
+  const run = (op:string) => a.ok('pc_code',{script:
+    'const r=await tools.mcp__catalog__sample({op:'+JSON.stringify(op)+',input:{}});return r.error?.code??r.value'})
+  assert.equal((await run('signed-in')).value,'result')
+  assert.equal((await oauth('logout')).saved,false)
+  assert.equal(saved(f.home),false)
+  assert.equal((await run('signed-out')).value,'mcp_failed')
+  assert.equal(events.filter(x=>x==='tools/call').length,1)
+  assert.deepEqual(readdirSync(dir),[])
 })
 
 test('owner OAuth uses PKCE, local callback state, encrypted storage and refresh without a browser', async t => {
