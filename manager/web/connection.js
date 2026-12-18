@@ -1,12 +1,12 @@
-// Connection sheets: public address, MCP forwarding port, new connections (accept, stop, deny, approve), scope, rename,
-// disconnect (revoke) and delete.
+// Connection sheets: public address, MCP forwarding port, new connections (accept, stop, deny, approve), scope, rename
+// and delete.
 // Every change is previewed first. Applying sends the same input with the reviewed revision; if anything
 // changed in between, the server refuses and nothing is applied.
 import { T, num, count, clock, stamp, time, shortTime } from './i18n.js'
 import { call, ApiError } from './api.js'
 import { h, sheet, button, gate, spacer, consent, check, facts, noteBox, field, copyButton, render, topSheet } from './dom.js'
 import { OperatorError, expectOk, errorText, parseDetails, parseConnection, summary, commandsText, allowedText,
-  grantStatusText, rightsText, labelOk, isLocalPath, isDriveRoot, samePath, within, toolText, expiryText, untilOffText,
+  grantStatusText, labelOk, isLocalPath, isDriveRoot, samePath, within, toolText, untilOffText,
   parsePolicy, sandboxText, approvalText, stateText, stateTone } from './model.js'
 import { pathRow } from './pick.js'
 
@@ -79,8 +79,6 @@ export const taskLine = t => [t.agent, toolText(t.tool), t.ref, t.requested ? T(
   T('시작 ', 'started ') + stamp(t.started)].join('  ·  ')
 const rawGrant = row => ({ agent: String(row?.agent ?? '—'), code: row?.status, reason: null, write: !!row?.write, commands: row?.commands,
   programs: typeof row?.programs === 'number' ? row.programs : Array.isArray(row?.programs) ? row.programs.length : 0, expires: Number(row?.expires), folder: null })
-export const grantLine = g => [g.agent, grantStatusText(g), rightsText(g.write, g.commands, g.programs), g.folder,
-  Number.isFinite(g.expires) ? T('만료 ', 'expires ') + expiryText(g.expires) : null].filter(Boolean).join('  ·  ')
 export const lines = (list, empty) => list.length ? h('ul', { class: 'list-plain' }, list.map(text => h('li', null, text))) :
   h('p', { class: 'muted' }, empty)
 export const pathList = paths => paths.length ? h('ul', { class: 'list-plain' }, paths.map(p => h('li', { class: 'mono' }, p))) : T('없음', 'none')
@@ -1099,33 +1097,22 @@ export async function openRename(key) {
   return s.closed
 }
 
-// ---------- disconnect and delete ----------
+// ---------- delete ----------
 
-// Disconnecting (revoke) ends a connection for good and keeps its record, listed under "Show disconnected".
-// Deleting removes the connection and its own records, revoked or not. Both review the server's preview first and
-// apply only the reviewed revision. Neither touches files in the work folders, the global settings or other connections.
+// Deleting removes the connection and its own records, whatever its state (in use, waiting for sign-in or ended).
+// It reviews the server's preview first and applies only the reviewed revision. It does not touch files in the work
+// folders, the global settings or other connections.
 
 const clientText = plan => typeof plan.client === 'string' && plan.client && plan.client !== '—' ?
   `${plan.client}  ` + T('(요청자 제공)', '(given by the requester)') : null
 const stateBadge = c => h('span', { class: 'badge ' + stateTone(c.state) }, stateText(c.state))
 
-// Running tasks the change stops. Only shown when there is something to stop, or when the list cannot be read.
-function tasksSection(plan) {
-  const tasks = Array.isArray(plan.tasks) ? plan.tasks : []
-  if (plan.available && !tasks.length) return null
-  return h('section', { class: 'sheet-section' },
-    h('h3', null, plan.available ? T(`중단될 작업 ${num(tasks.length)}건`, `Tasks to stop: ${num(tasks.length)}`) : T('실행 상태 미확인', 'Run state unknown')),
-    plan.available ? lines(tasks.map(taskLine), '') :
-      h('p', { class: 'small' }, T('현재 작업 목록을 읽지 못했습니다. 실행 중인 작업이 있으면 중단됩니다.', 'The current task list cannot be read. Any running task is stopped.')))
-}
-
-// Reads the preview for action ('revoke' or 'delete'). Returns { plan, c } or null after showing why.
-async function preview(s, action, key, retry) {
-  const r = await attempt(s, T('연결을 확인하고 있습니다.', 'Checking the connection.'), () => connection('preview', { action, key }))
+// Reads the delete preview. Returns { plan, c } or null after showing why.
+async function preview(s, key, retry) {
+  const r = await attempt(s, T('연결을 확인하고 있습니다.', 'Checking the connection.'), () => connection('preview', { action: 'delete', key }))
   if (r.error) {
-    if (r.error.code === 'changed') s.say(action === 'delete' ?
-      T('연결을 찾을 수 없습니다. 이미 삭제됐을 수 있습니다. 연결 목록을 새로고침하세요.', 'The connection cannot be found. It may already be deleted. Refresh the connection list.') :
-      T('이미 끊겼거나 찾을 수 없는 연결입니다. 연결 목록을 새로고침하세요.', 'This connection is already disconnected or cannot be found. Refresh the connection list.'), 'error')
+    if (r.error.code === 'changed') s.say(T('연결을 찾을 수 없습니다. 이미 삭제됐을 수 있습니다. 연결 목록을 새로고침하세요.',
+      'The connection cannot be found. It may already be deleted. Refresh the connection list.'), 'error')
     loadFailed(s, retry)
     return null
   }
@@ -1139,61 +1126,13 @@ async function preview(s, action, key, retry) {
 
 const tagged = (box, fk) => { box.input.dataset.fk = fk; return box }
 
-export async function openRevoke(key) {
-  const s = sheet({ title: T('연결 끊기', 'Disconnect'), wide: true })
-
-  async function review(message, kind) {
-    s.title(T('연결 끊기 검토', 'Review disconnect'))
-    const read = await preview(s, 'revoke', key, () => review())
-    if (!read) return
-    const { plan, c } = read
-    s.onRefresh = () => review()
-    s.target(c.label + '  ·  ' + key)
-    const grants = c.grants.filter(g => g.code !== 'ended')
-    const agree = tagged(consent(T('이 연결을 영구히 끊으며 되돌릴 수 없음을 확인했습니다.', 'I understand this disconnects the connection for good and cannot be undone.'), true), 'revoke-agree')
-    const go = consented(T('연결 끊기', 'Disconnect'), 'danger-filled', [agree], () => apply(plan.revision))
-    go.dataset.fk = 'revoke-apply'
-    s.show([
-      reviewHead(T('연결 끊기 · 되돌릴 수 없음', 'Disconnect · cannot be undone'), facts([
-        [T('클라이언트', 'Client'), clientText(plan)],
-        [T('허용 범위', 'Scope'), summary(c)],
-      ])),
-      h('section', { class: 'sheet-section' }, h('h3', null, T(`종료될 권한 ${num(grants.length)}건`, `Grants to end: ${num(grants.length)}`)),
-        lines(grants.map(grantLine), T('종료될 권한이 없습니다.', 'No grants will end.'))),
-      tasksSection(plan),
-      noteBox(T('로그인, 모든 작업자 권한, 에이전트 정책과 이 연결만의 스킬·MCP·하네스 설정이 끝나며 다시 켤 수 없습니다. 연결 기록은 ‘종료된 연결 보기’에 남고 나중에 삭제할 수 있습니다. 다시 쓰려면 새 연결을 승인하세요.',
-        'The sign-in, every agent grant, the agent policy and this connection\'s own skill, MCP and harness settings end and cannot be turned back on. The record stays under “Show disconnected” and can be deleted later. To use the client again, approve a new connection.'), 'danger'),
-      agree.label,
-    ], [button(T('취소', 'Cancel'), 'quiet', () => s.close()), spacer(), go])
-    s.say(message ?? reviewedText(), kind)
-  }
-
-  async function apply(revision) {
-    if (s.busy) return
-    const r = await attempt(s, T('연결을 끊고 있습니다.', 'Disconnecting.'), async () => applied(await connection('apply', { action: 'revoke', key, revision })))
-    if (r.error) return uncertain(r.error) ? unknownResult(s, r.error) :
-      review(errorText(r.error) + T(' 연결은 그대로입니다.', ' The connection is unchanged.'), 'error')
-    s.result = { revoked: key }
-    s.onRefresh = null
-    s.title(T('연결 끊기 완료', 'Disconnected'))
-    s.show([h('div', { class: 'review-head' }, h('strong', null, '✓ ' + T('연결을 끊었습니다.', 'The connection was disconnected.')),
-      h('span', { class: 'sub' }, T('기록은 ‘종료된 연결 보기’에 남습니다. 작업 결과는 활동 화면에서 확인하세요.',
-        'The record stays under “Show disconnected”. See task results on the Activity screen.')))],
-    [spacer(), closeButton(s, 'primary')])
-    s.say('✓ ' + T('연결을 끊었습니다.', 'Disconnected.'), 'ok')
-  }
-
-  review()
-  return s.closed
-}
-
 // Resolves to { deleted: key, cleanupPending } after a delete, otherwise undefined.
 export async function openDelete(key) {
   const s = sheet({ title: T('연결 삭제', 'Delete connection'), wide: true })
 
   async function review(message, kind) {
     s.title(T('연결 삭제 검토', 'Review delete'))
-    const read = await preview(s, 'delete', key, () => review())
+    const read = await preview(s, key, () => review())
     if (!read) return
     const { plan, c } = read
     s.onRefresh = () => review()

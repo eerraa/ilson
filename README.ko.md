@@ -12,9 +12,9 @@
 
 로컬 에이전트에게 설정을 맡기려면 [에이전트용 설정 가이드](docs/agent-setup.ko.md)를 전달하세요. 포터블 폴더에서 `.\node.exe src/setup.ts --help`로 시작합니다.
 
-**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
+**[Windows x64 다운로드](https://github.com/eerraa/ilson/releases/download/v0.0.9/Ilson-0.0.9-portable-windows-x64.zip)** · [시작하기](docs/start.ko.md) · [관리 앱 사용법](manager/README.ko.md)
 
-일손 0.0.8에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
+일손 0.0.9에는 하네스 V16과 Pi 세션 연결이 포함됩니다. 같은 소스에서 서버와 관리 앱을 함께 배포합니다. V16은 일손에 내장된 하네스의 내부 버전입니다.
 
 ## 내 PC에 에이전트의 작업 환경을 구성하세요
 

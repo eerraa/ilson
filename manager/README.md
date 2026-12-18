@@ -2,7 +2,7 @@
 
 **English** | [한국어](README.ko.md)
 
-In Ilson 0.0.8, `Ilson.exe` opens a local control panel in your default browser. Closing it leaves the server and CLI running independently. The desktop manager sections below cover earlier releases.
+In Ilson 0.0.9, `Ilson.exe` opens a local control panel in your default browser. Closing it leaves the server and CLI running independently. The desktop manager sections below cover earlier releases.
 
 [Web manager](#web-manager) · [Desktop first run](#first-run) · [Agent grants](#agent-grants-tab) · [MCP](#prepare-an-mcp-catalog) · [Skills](#prepare-a-skill-catalog) · [Activity](#activity)
 
@@ -62,7 +62,7 @@ Run setup again to update, repair or remove, depending on the version. Shut down
 5. For external MCP OAuth, use **MCP servers** or the HTTP MCP wizard. Check the address and account alias, then approve in the browser. You can check status, sign in again, cancel or sign out. Signing out deletes only the local login. Revoke the provider’s approval separately in your account. The CLI uses the same account. Run `.\node.exe src/worker/mcp-oauth.ts login <url> <alias>` in the install folder. Replace `login` with `status`, `reauthenticate` or `logout` as needed.
 6. Use **Activity** to check each agent’s calls and running tasks. **End session** closes the manager session only. Use **Shut down server** to stop the work server.
 
-**Connections and access → Delete connection…** removes the connection and its task records. Sign-in and access end immediately. Remaining records are cleaned up after workers exit. Work files, including those in automatically created folders, global settings, skills, MCP and other connections are preserved. Choose **Disconnect…** to keep the history. Reconnecting requires fresh pairing. Use **Show disconnected** to view or delete the record later.
+In **Connections and access**, choose **Delete…** beside the connection name or **Delete connection…** in its details. Check the name and key before confirming. Deletion ends sign-in and access and removes connection data and dedicated task records. If tasks are running, records are cleaned up after the workers exit. Project files, including files in automatically created work folders, global settings, skills, MCP and other connections are preserved. Connections ended in older versions can be deleted from the same list.
 
 **About Ilson** shows the version, program and data folders, and how to update, move, remove or back up Ilson.
 

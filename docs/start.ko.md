@@ -8,10 +8,10 @@
 
 ## Windows x64에 설치하기
 
-[ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip)과 [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.8/SHA256SUMS.txt)를 내려받고 해당 폴더에서 아래 명령을 실행하세요.
+[ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.9/Ilson-0.0.9-portable-windows-x64.zip)과 [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.9/SHA256SUMS.txt)를 내려받고 해당 폴더에서 아래 명령을 실행하세요.
 
 ```powershell
-Get-FileHash .\Ilson-0.0.8-portable-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Ilson-0.0.9-portable-windows-x64.zip -Algorithm SHA256
 ```
 
 해시가 일치하면 본인만 수정할 수 있는 새 폴더에 ZIP 전체를 풉니다. 안에 있는 `Ilson.exe`를 실행하거나 같은 폴더에서 동봉된 `.\node.exe`로 CLI 명령을 실행하세요. [포터블 안내](../manager/README.ko.md#포터블-zip)에서 업데이트 절차를 확인하세요.
@@ -113,4 +113,4 @@ node src/cli.ts grants --json
 
 CLI에서는 `ended: true`와 `reason: "ended by owner"`를 확인하세요. 어느 방법을 썼든 같은 `pc_read` 요청을 다시 보내세요. `denied`가 나오면 회수된 것입니다. 이 ID는 같은 연결에서 다시 쓸 수 없습니다.
 
-연결은 남아 있습니다. **예제 전용 연결일 때만** 이름을 확인하고 **연결과 권한 → 연결 끊기…**를 선택하세요. CLI에서는 `node src/cli.ts revoke $connection`을 실행한 뒤 `connections --json`에서 `revoked: true`를 확인하세요. 이후 예제 폴더를 지우세요.
+연결은 남아 있습니다. **예제 전용 연결일 때만** **연결과 권한**에서 이름과 연결 키를 확인하고 **삭제…**를 선택하세요. 삭제는 되돌릴 수 없습니다. 예제 폴더는 그대로 남으므로 필요 없을 때 따로 지우세요.

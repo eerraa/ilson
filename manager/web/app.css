@@ -293,7 +293,7 @@ kbd {
 }
 .card.flat { box-shadow: none; }
 .card.span { grid-column: 1 / -1; }
-.card > h2, .section-title {
+.card > h2, .detail-head > h2, .section-title {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -303,7 +303,7 @@ kbd {
   line-height: 1.35;
   letter-spacing: -0.02em;
 }
-.section-title .count, .card > h2 .count { color: var(--ink-3); font-weight: 500; font-size: 13px; }
+.section-title .count, .card > h2 .count, .detail-head > h2 .count { color: var(--ink-3); font-weight: 500; font-size: 13px; }
 .card > h2 .grow, .section-title .grow { flex: 1; }
 .sub { color: var(--ink-2); font-size: 14px; }
 .small { font-size: 13px; color: var(--ink-3); }
@@ -675,10 +675,31 @@ button.pill:hover { color: var(--ink); background: color-mix(in srgb, var(--sunk
 .conn-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .conn-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn-meta { color: var(--ink-3); font-size: 13px; }
-.conn-toggle { margin: -4px 0 10px; font-size: 14px; color: var(--ink-2); }
-.conn-toggle .count { color: var(--ink-3); font-weight: 500; }
-.conn-empty { padding: 12px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--ink-3); font-size: 14px; }
-.conn-actions .btn.danger { font-weight: 650; }
+/* One row per connection: the row selects it, the delete link beside it opens the delete review. */
+.conn-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 4px; }
+.conn-off .conn:not([aria-current="true"]) .conn-name { color: var(--ink-2); }
+.conn-delete {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.conn-delete:hover { background: var(--danger-soft); }
+/* The selected connection's name, state and delete action stay on one line where they fit and wrap below where not. */
+.detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.detail-head > h2 { flex: 1 1 220px; min-width: 0; margin-bottom: 0; }
+.detail-name { min-width: 0; overflow-wrap: anywhere; }
+.detail-head > .btn.danger { font-weight: 650; }
 
 /* Delete review: what goes and what stays, side by side where there is room. */
 .effect-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }

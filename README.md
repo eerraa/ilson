@@ -12,9 +12,9 @@ Give an agent access to a repository so it can fix code, build the project and r
 
 To delegate setup to a local agent, share the [agent setup guide](docs/agent-setup.md). Start with `.\node.exe src/setup.ts --help` from the portable folder.
 
-**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
+**[Download for Windows x64](https://github.com/eerraa/ilson/releases/download/v0.0.9/Ilson-0.0.9-portable-windows-x64.zip)** · [Get started](docs/start.md) · [Open the manager guide](manager/README.md)
 
-Ilson 0.0.8 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
+Ilson 0.0.9 includes harness V16 and Pi session support. The server and manager ship together from the same source. V16 identifies the built-in harness revision.
 
 ## Set up an agent’s workspace on your PC
 

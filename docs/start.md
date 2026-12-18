@@ -8,10 +8,10 @@ By the end of this guide, an agent will have read `hello.txt` and you will have 
 
 ## Install on Windows x64
 
-Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.8/Ilson-0.0.8-portable-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.8/SHA256SUMS.txt). Run the following command in the download folder.
+Download the [ZIP](https://github.com/eerraa/ilson/releases/download/v0.0.9/Ilson-0.0.9-portable-windows-x64.zip) and [SHA256SUMS.txt](https://github.com/eerraa/ilson/releases/download/v0.0.9/SHA256SUMS.txt). Run the following command in the download folder.
 
 ```powershell
-Get-FileHash .\Ilson-0.0.8-portable-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Ilson-0.0.9-portable-windows-x64.zip -Algorithm SHA256
 ```
 
 When the hash matches, extract the entire ZIP into a new folder only you can modify. Open `Ilson.exe` or use the bundled `.\node.exe` for CLI commands from the same folder. See the [portable guide](../manager/README.md#portable-zip) for updates.
@@ -113,4 +113,4 @@ node src/cli.ts grants --json
 
 In the CLI, confirm `ended: true` and `reason: "ended by owner"`. In either workflow repeat the `pc_read` request. Expect `denied`. You cannot reuse that ID on this connection.
 
-The connection remains. **Only for a dedicated demo connection**, verify the label and revoke it in **Connections and access → Disconnect…** or run `node src/cli.ts revoke $connection` and confirm `revoked: true` in `connections --json`. Then remove the demo folder.
+The connection remains. **Only for a dedicated demo connection**, check the name and key under **Connections and access** and choose **Delete…**. This is permanent. The demo folder remains on disk. Remove it separately when you no longer need it.

@@ -6,7 +6,7 @@ import { $, h, render, button, gate, icon, noteBox, facts, go, sheet, busy, setN
 import { OperatorError, parseInventory, errorText, isUninitialized, uninitializedText, stateText, stateTone, statusTone, statusText,
   summary, actual, rightsText, grantStatusText, runningText, order, within, samePath, relativePath, commandsText, allowedText,
   forever, leftText, untilOffText, sandboxText, approvalText, sandboxTone, policyEffects } from './model.js'
-import { details, openEnrollment, openScope, openRename, openRevoke, openDelete, closeButton, driveBadge } from './connection.js'
+import { details, openEnrollment, openScope, openRename, openDelete, closeButton, driveBadge } from './connection.js'
 import { openGrant, openRenew, openRetire } from './grant.js'
 import { openCatalog, openWizard } from './catalog.js'
 import { openLibrary } from './library.js'
@@ -20,8 +20,6 @@ let rows = null, listError = null
 let selected = null, wanted = null
 let detail = null, detailError = null, detailLoading = false
 let sub = 'grants', byFolder = false, showEnded = false, toolKind = 'catalogs'
-// Disconnected (revoked) connections stay hidden from the list until the owner asks to see them.
-let showRevoked = false
 let sequence = 0, opening = false
 // Per connection: whether the advanced (manual grants) section is open. Unset means the default for its state.
 const advanced = new Map()
@@ -30,7 +28,7 @@ const advanced = new Map()
 const local = { state: 'idle', skills: null, mcp: null, skillsError: '', mcpError: '', picked: new Set(), server: null }
 
 const WHY = {
-  revoked: () => T('끊긴 연결입니다. 기록을 보거나 삭제만 할 수 있습니다.', 'This connection is disconnected. Its record can only be viewed or deleted.'),
+  revoked: () => T('사용이 종료된 연결입니다. 기록을 보거나 삭제만 할 수 있습니다.', 'This connection has ended. Its record can only be viewed or deleted.'),
   inactive: () => T('클라이언트 로그인이 끝나지 않은 연결입니다. 로그인 후 새로고침(F5)하세요.',
     'The client has not finished signing in on this connection. Refresh (F5) after it signs in.'),
   noFolders: () => T('허용 폴더가 없습니다. ‘폴더·권한 편집…’에서 폴더를 추가하세요.', 'There are no allowed folders. Add one in “Edit folders and access…”.'),
@@ -75,11 +73,10 @@ export async function load() {
   if (seq !== sequence) return
   rows = list
   listError = null
-  const asked = wanted && rows.find(r => r.key === wanted)
-  // Asked for by key (another screen, an approval): show it even if it is disconnected.
-  if (asked) { selected = asked.key; if (asked.revoked) showRevoked = true }
+  // Asked for by key (another screen, an approval). A deleted or vanished connection falls back to the first in the list.
+  if (wanted && rows.some(r => r.key === wanted)) selected = wanted
   wanted = null
-  if (!visible().some(r => r.key === selected)) selected = fallback()
+  if (!rows.some(r => r.key === selected)) selected = fallback()
   await readDetail(seq)
   if (seq !== sequence) return
   draw()
@@ -114,21 +111,10 @@ async function choose(key) {
   draw()
 }
 
-// The connections the list shows, and the one to select when the current choice is gone or hidden.
-const visible = () => (rows ?? []).filter(r => showRevoked || !r.revoked)
-const fallback = () => { const v = visible(); return (v.find(r => r.active) ?? v.find(r => !r.revoked) ?? v[0])?.key ?? null }
-
-async function toggleRevoked(on) {
-  showRevoked = on
-  if (visible().some(r => r.key === selected)) return draw()
-  const key = fallback()
-  if (key) return choose(key)
-  ++sequence
-  selected = null
-  detail = detailError = null
-  detailLoading = false
-  draw()
-}
+// Every connection is listed, in use first. The one to select when the current choice is gone: the first in that order.
+const stateOrder = c => c.active ? 0 : c.revoked ? 2 : 1
+const sortedRows = () => (rows ?? []).map((c, i) => ({ c, i })).sort((a, b) => stateOrder(a.c) - stateOrder(b.c) || a.i - b.i).map(x => x.c)
+const fallback = () => sortedRows()[0]?.key ?? null
 
 const countOf = value => Number.isSafeInteger(value) && value >= 0 ? value : null
 
@@ -179,16 +165,11 @@ const act = {
   // options.full: open with the full-access switch already turned on (true) or off (false); it still needs review.
   scope: (key, options) => open(() => openScope(key, options)),
   rename: key => open(() => openRename(key)),
-  // Disconnect: ends the connection for good; its record stays, hidden unless "Show disconnected" is on.
-  revoke: async key => {
-    let result
-    await open(async () => { result = await openRevoke(key) })
-    if (result?.revoked && !showRevoked) setNote(T('연결을 끊었습니다. 기록은 ‘종료된 연결 보기’를 켜면 보입니다.',
-      'Disconnected. Turn on “Show disconnected” to see its record.'), 'ok')
-  },
+  // Delete: the only way to end a connection here. Reviewed first; the list is read again afterwards.
   delete: async key => {
     let result
     await open(async () => { result = await openDelete(key) })
+    if (result?.deleted) advanced.delete(result.deleted)
     if (result?.deleted) setNote(result.cleanupPending ? T('연결을 삭제했습니다. 작업 기록 일부는 실행 중이던 작업자가 끝나면 자동으로 정리됩니다.',
       'The connection was deleted. Some task records are cleaned up automatically once the running workers end.') :
       T('연결을 삭제했습니다. 작업 폴더의 파일은 그대로입니다.', 'The connection was deleted. Files in the work folders are unchanged.'), 'ok')
@@ -323,28 +304,26 @@ function first() {
         button(T('검토한 사본…', 'Reviewed copies…'), 'small quiet', () => act.library(null), { 'data-fk': 'library' }))))
 }
 
-const stateOrder = c => c.active ? 0 : c.revoked ? 2 : 1
+const deleteTitle = () => T('연결과 전용 기록을 영구히 삭제합니다. 작업 폴더의 파일은 그대로입니다. 검토한 뒤 적용됩니다.',
+  'Deletes the connection and its own records for good. Files in the work folders stay. Applies after review.')
+
+// Every connection, in use first. Each row selects on click; its delete link sits beside it, not inside it.
 function listCard() {
-  const shown = visible()
-  const sorted = shown.map((c, i) => ({ c, i })).sort((a, b) => stateOrder(a.c) - stateOrder(b.c) || a.i - b.i).map(x => x.c)
-  const ended = rows.filter(r => r.revoked).length
-  const toggle = ended || showRevoked ? h('label', { class: 'check conn-toggle' },
-    h('input', { type: 'checkbox', checked: showRevoked, 'data-fk': 'show-revoked', on: { change: event => toggleRevoked(event.target.checked) } }),
-    h('span', null, T('종료된 연결 보기', 'Show disconnected'), h('span', { class: 'count' }, ' ' + num(ended)))) : null
-  const empty = !sorted.length ? h('p', { class: 'conn-empty', 'data-fk': 'conn-empty' }, ended ?
-    T(`사용 중인 연결이 없습니다. 끊긴 연결 ${num(ended)}개는 ‘종료된 연결 보기’에서 볼 수 있습니다.`,
-      `No connections in use. ${count(ended, 'disconnected connection is', 'disconnected connections are')} under “Show disconnected”.`) :
-    T('연결이 없습니다.', 'No connections.')) : null
+  const sorted = sortedRows()
   return h('section', { class: 'card', 'aria-labelledby': 'conn-h' },
     h('h2', { id: 'conn-h' }, T('연결 목록', 'Connections'), h('span', { class: 'count', 'data-fk': 'conn-count' }, num(sorted.length))),
-    toggle, empty,
-    h('ul', { class: 'conn-list list-plain', hidden: !sorted.length }, sorted.map(c => {
+    h('ul', { class: 'conn-list list-plain' }, sorted.map(c => {
       const inUse = c.grants.filter(g => g.code === 'issued').length
-      return h('li', null, h('button', { type: 'button', class: 'conn', 'aria-current': c.key === selected ? 'true' : 'false', 'data-fk': 'conn:' + c.key,
-        on: { click: () => choose(c.key) } },
-      h('span', { class: 'conn-top' }, h('span', { class: 'conn-name' }, c.label), h('span', { class: 'badge ' + stateTone(c.state) }, stateText(c.state))),
-      h('span', { class: 'conn-meta' }, T(`사용 중 작업자 ${num(inUse)}명  ·  ${commandsText(c.commands)}`, `${count(inUse, 'agent', 'agents')} in use  ·  ${commandsText(c.commands)}`)),
-      h('span', { class: 'conn-meta mono' }, c.key)))
+      return h('li', { class: 'conn-item' + (c.active ? '' : ' conn-off') },
+        h('button', { type: 'button', class: 'conn', 'aria-current': c.key === selected ? 'true' : 'false', 'data-fk': 'conn:' + c.key,
+          on: { click: () => choose(c.key) } },
+        h('span', { class: 'conn-top' }, h('span', { class: 'conn-name' }, c.label), h('span', { class: 'badge ' + stateTone(c.state) }, stateText(c.state))),
+        h('span', { class: 'conn-meta' }, c.active ? T(`사용 중 작업자 ${num(inUse)}명  ·  ${commandsText(c.commands)}`, `${count(inUse, 'agent', 'agents')} in use  ·  ${commandsText(c.commands)}`) :
+          c.revoked ? T('사용 종료 · 기록만 남음', 'Ended · record only') : T('로그인 대기', 'Waiting for sign-in')),
+        h('span', { class: 'conn-meta mono' }, c.key)),
+        h('button', { type: 'button', class: 'conn-delete', 'data-fk': 'delete:' + c.key, title: deleteTitle(),
+          'aria-label': T(`${c.label} 연결 삭제…`, `Delete connection ${c.label}…`), on: { click: () => act.delete(c.key) } },
+        T('삭제…', 'Delete…')))
     })))
 }
 
@@ -352,13 +331,14 @@ function listCard() {
 const baseWhy = c => c.revoked ? WHY.revoked() : !c.active ? WHY.inactive() : null
 
 function detailCard() {
-  const row = visible().find(r => r.key === selected)
-  if (!row) return h('section', { class: 'card' }, h('p', { class: 'muted' }, visible().length ? T('연결을 선택하세요.', 'Select a connection.') :
-    T('보여 줄 연결이 없습니다. 새 연결은 ‘새 연결 받기…’로 승인하세요.', 'No connection to show. Approve a new one with “Accept a connection…”.')))
+  const row = rows.find(r => r.key === selected)
+  if (!row) return h('section', { class: 'card' }, h('p', { class: 'muted' }, T('연결을 선택하세요.', 'Select a connection.')))
   const c = detail ?? row
   const base = baseWhy(c)
   return h('section', { class: 'card', 'aria-labelledby': 'detail-h' },
-    h('h2', { id: 'detail-h' }, h('span', { class: 'grow' }, c.label), h('span', { class: 'badge ' + stateTone(c.state) }, stateText(c.state))),
+    h('div', { class: 'detail-head' },
+      h('h2', { id: 'detail-h' }, h('span', { class: 'detail-name' }, c.label), h('span', { class: 'badge ' + stateTone(c.state) }, stateText(c.state))),
+      button([icon('trash'), T('연결 삭제…', 'Delete connection…')], 'danger', () => act.delete(c.key), { 'data-fk': 'delete', title: deleteTitle() })),
     facts([
       [T('연결 키', 'Connection key'), h('span', { class: 'mono' }, c.key)],
       [T('클라이언트', 'Client'), detail?.client && detail.client !== '—' ? detail.client : null],
@@ -369,15 +349,8 @@ function detailCard() {
     detailError ? noteBox(errorText(detailError, WHY.noDetail()), 'danger gap-top') : null,
     policyCard(c, base),
     syncRow(c, base),
-    h('div', { class: 'actions gap-top conn-actions' },
-      c.revoked ? null : button(T('이름 변경…', 'Rename…'), '', () => act.rename(c.key), { 'data-fk': 'rename' }),
-      h('span', { class: 'push' }),
-      c.revoked ? null : button(T('연결 끊기…', 'Disconnect…'), '', () => act.revoke(c.key), { 'data-fk': 'revoke',
-        title: T('로그인과 모든 권한·정책을 영구히 끝냅니다. 기록은 남습니다. 검토한 뒤 적용됩니다.',
-          'Ends the sign-in and every grant and policy for good. The record stays. Applies after review.') }),
-      button([icon('trash'), T('연결 삭제…', 'Delete connection…')], 'danger', () => act.delete(c.key), { 'data-fk': 'delete',
-        title: T('연결과 전용 기록을 삭제합니다. 작업 폴더의 파일은 그대로입니다. 검토한 뒤 적용됩니다.',
-          'Deletes the connection and its own records. Files in the work folders stay. Applies after review.') })),
+    c.revoked ? null : h('div', { class: 'actions gap-top' },
+      button(T('이름 변경…', 'Rename…'), '', () => act.rename(c.key), { 'data-fk': 'rename' })),
     base ? h('p', { class: 'why' }, base) : null,
     advancedSection(c, base))
 }

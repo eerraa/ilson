@@ -127,7 +127,7 @@ export const statusTone = code => ({ issued: 'ok', expired: 'warn', blocked: 'da
 export const commandsText = code => ({
   none: T('명령 없음', 'No commands'), named: T('지정 프로그램만', 'Named programs only'), all: T('전체 명령', 'All commands'),
 })[code] ?? code
-export const stateText = code => ({ active: T('활성', 'Active'), inactive: T('미활성', 'Inactive'), revoked: T('종료됨', 'Disconnected') })[code] ?? code
+export const stateText = code => ({ active: T('활성', 'Active'), inactive: T('미활성', 'Inactive'), revoked: T('사용 종료', 'Ended') })[code] ?? code
 export const stateTone = code => ({ active: 'ok', inactive: 'warn', revoked: 'muted' })[code] ?? 'muted'
 export const allowedText = yes => yes ? T('허용', 'allowed') : T('금지', 'not allowed')
 export const filesText = write => write ? T('읽기·쓰기', 'read and write') : T('읽기 전용', 'read only')
@@ -140,7 +140,7 @@ export function rightsText(write, commands, named) {
 export const rank = (write, commands) => commands === 'all' ? 3 : commands === 'named' ? 2 : write ? 1 : 0
 export const reasonText = code => code === null || code === undefined ? '' : ({
   owner: T('직접 회수', 'retired by owner'), expired: T('만료', 'expired'), ceiling: T('허용 범위 밖', 'outside scope'),
-  revoked: T('연결 끊김', 'connection disconnected'), program: T('지정 프로그램 변경', 'named program changed'),
+  revoked: T('연결 사용 종료', 'connection ended'), program: T('지정 프로그램 변경', 'named program changed'),
   folder: T('보호 폴더이거나 폴더 없음', 'protected or missing folder'),
 })[code] ?? T('기타', 'other')
 // Grants that last until the owner turns them off carry this expiry (9999-12-31T23:59:59Z) instead of a date.

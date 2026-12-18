@@ -239,7 +239,7 @@ export async function startRouter(options: Options = {}) {
         const policy = !custom ? readPolicy(db,row.id) : undefined
         const instructions = !custom && method === 'initialize'
           ? [initializeGuide(db,row.id),policy && projectGuidance(db,row.id)].filter(Boolean).join('\n\n') : undefined
-        const server = new McpServer({ name: 'ilson', version: '0.0.8' }, instructions ? { instructions } : undefined)
+        const server = new McpServer({ name: 'ilson', version: '0.0.9' }, instructions ? { instructions } : undefined)
         const controller = new AbortController()
         if (res.destroyed) return
         res.once('close', () => { if (!res.writableFinished) controller.abort() })

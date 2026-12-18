@@ -53,7 +53,9 @@ function actions(oauth: ReturnType<typeof ownerOAuth>, lifetime: AbortSignal) {
       if (op === 'imports') return ownerImports(step,input)
       if (op === 'oauth') return oauth.handle(step, input)
       if (op === 'connection' && steps.includes(step)) {
-        if (input && typeof input === 'object' && 'action' in input && input.action === 'sync') return manageSync(step,input)
+        // Delete is the page's only way to remove a connection. The CLI keeps revoke.
+        if (input?.action === 'revoke') return { status:'invalid' }
+        if (input?.action === 'sync') return manageSync(step,input)
         return manageConnection(step, input)
       }
       if (op === 'grant' && steps.includes(step)) return manageGrant(step, input)

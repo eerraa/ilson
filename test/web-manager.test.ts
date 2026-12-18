@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, request, type Server } from 'node:http'
 import { listenLocal, managerPort, preferredPort, startWebManager } from '../src/web-manager.ts'
+import { hash, openDatabase, transaction } from '../src/state.ts'
+import { setSync } from '../src/sync-store.ts'
 import { registration, setup } from './fixture.ts'
 import { engine } from './engine/fixture.ts'
 
@@ -287,6 +291,104 @@ async function occupy(t: import('node:test').TestContext, port: number) {
 }
 
 const portOf = (url: string) => Number(new URL(url).port)
+
+// Rows the owner never sees in the list: ended grants, tokens, attempts, task rows and counters.
+function seedConnections(t: import('node:test').TestContext) {
+  isolatedHome(t)
+  const db = openDatabase()
+  const time = Date.now()
+  const ceiling = JSON.stringify({ folders:[{ path:'C:\\work\\project', dev:'11', ino:'22' }],
+    write:false, commands:'none', programs:[] })
+  try {
+    return transaction(db, () => {
+      const client = randomUUID()
+      db.prepare("INSERT INTO clients VALUES (?, 'Example', '[\"https://example.com/callback\"]', 'none', NULL)").run(client)
+      db.exec(`CREATE TABLE IF NOT EXISTS manager_tasks (
+        key TEXT PRIMARY KEY, ref TEXT, generation TEXT, connection TEXT, agent TEXT, tool TEXT, target TEXT,
+        started INTEGER, ended INTEGER, result TEXT, requested INTEGER DEFAULT 0) STRICT`)
+      const add = (label: string, revoked: boolean) => {
+        const id = randomUUID()
+        db.prepare('INSERT INTO connections (id,client,label,ceiling,activated,revoked) VALUES (?,?,?,?,1,?)')
+          .run(id, client, label, ceiling, +revoked)
+        db.prepare(`INSERT INTO grants (connection,agent,root,dev,ino,write,commands,programs,created,expires)
+          VALUES (?,'reader','C:\\work\\project','11','22',0,'none','[]',?,?)`).run(id, time - 7_200_000, time - 3_600_000)
+        db.prepare("INSERT INTO tokens VALUES (?,?,'refresh',?)").run(hash(randomUUID()), id, time + 86_400_000)
+        const attempt = hash(randomUUID())
+        db.prepare(`INSERT INTO attempts (attempt_hash,display_hash,client,redirect,challenge,remote,created,expires,status,connection)
+          VALUES (?,?,?,'https://example.com/callback','challenge','192.0.2.1',?,?,'approved',?)`)
+          .run(attempt, hash(attempt), client, time - 7_200_000, time - 7_000_000, id)
+        db.prepare('INSERT INTO flags VALUES (?)').run('programs:' + id + '/reader:' + hash('definitions'))
+        db.prepare('INSERT INTO numbers VALUES (?,3)').run('resume:' + id)
+        setSync(db, id, { skillMode:'off', mcpMode:'custom', excludeSkills:[], excludeMcp:['example'] })
+        db.prepare(`INSERT INTO manager_tasks (key,ref,generation,connection,agent,tool,target,started,ended,result)
+          VALUES (?,?,'generation',?,'reader','pc_exec','target',?,?,'ok')`)
+          .run(hash(randomUUID()), 'ref' + id.slice(0, 5), hash(id).slice(0, 12), time - 7_200_000, time - 7_100_000)
+        return id
+      }
+      db.exec("INSERT INTO flags VALUES ('harness-off')")
+      return { client, active:add('active', false), old:add('old', true), other:add('other', false) }
+    })
+  } finally { db.close() }
+}
+
+// Deletion adds its own file cleanup queue. Later snapshots compare only the fixture's tables.
+function snapshot(only?: string[]) {
+  const db = new DatabaseSync(join(process.env.ILSON_HOME!, 'state.db'), { readOnly:true })
+  try {
+    const names = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(row => String(row.name))
+    return Object.fromEntries(names.filter(name => !only || only.includes(name)).map(name =>
+      [name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all().map(row => JSON.stringify({ ...row }))]))
+  } finally { db.close() }
+}
+const mentions = (data: Record<string, string[]>, id: string) =>
+  Object.values(data).flat().filter(row => row.includes(id) || row.includes(hash(id).slice(0, 12))).length
+const withoutRows = (data: Record<string, string[]>, id: string) => Object.fromEntries(Object.entries(data)
+  .map(([table, rows]) => [table, rows.filter(row => !row.includes(id) && !row.includes(hash(id).slice(0, 12)))]))
+
+test('the web manager removes connections only by delete and refuses legacy revoke', async t => {
+  const { client, active, old, other } = seedConnections(t)
+  const { call } = await manager(t)
+  const keyOf = (id: string) => hash(id).slice(0, 12)
+  const initial = snapshot()
+  for (const id of [active, old, other]) assert.ok(mentions(initial, id) >= 8, id)
+
+  // Legacy revoke is refused at every step and never read as a deletion or a disconnect.
+  const revision = (await call('connection', 'preview', { action:'delete', key:keyOf(active) })).revision
+  for (const [step, input] of [['preview', {}], ['apply', { revision }], ['inspect', {}]] as const) {
+    for (const id of [active, old]) {
+      const refused = await call('connection', step, { action:'revoke', key:keyOf(id), ...input })
+      assert.deepEqual(refused, { status:'invalid' })
+    }
+  }
+  assert.deepEqual(await call('connection', 'apply', { action:'revoke' }), { status:'invalid' })
+  assert.deepEqual(snapshot(), initial)
+
+  // An old disconnected connection: the review shows it and binds its hidden history.
+  const review = await call('connection', 'preview', { action:'delete', key:keyOf(old) })
+  assert.equal(review.status, 'ok')
+  assert.equal(review.connection.state, 'revoked')
+  assert.deepEqual(snapshot(), initial, 'preview never writes')
+  const result = await call('connection', 'apply', { action:'delete', key:keyOf(old), revision:review.revision })
+  assert.equal(result.status, 'ok')
+  assert.equal(result.applied, true)
+  assert.equal(result.cleanupPending, false)
+  const tables = Object.keys(initial)
+  const afterOld = snapshot(tables)
+  assert.equal(mentions(afterOld, old), 0)
+  assert.deepEqual(afterOld, withoutRows(initial, old))
+  assert.equal((await call('connection', 'preview', { action:'delete', key:keyOf(old) })).status, 'changed')
+
+  // A review of the active connection made earlier binds only that connection's records.
+  assert.equal((await call('connection', 'apply', { action:'delete', key:keyOf(active), revision })).status, 'ok')
+  const final = snapshot(tables)
+  assert.equal(mentions(final, active), 0)
+  assert.deepEqual(final, withoutRows(afterOld, active))
+  assert.equal(mentions(final, other), mentions(initial, other))
+  assert.ok(final.clients!.some(row => row.includes(client)))
+  assert.ok(final.flags!.some(row => row.includes('harness-off')))
+  const remaining = await call('connection', 'preview', { action:'delete', key:keyOf(other) })
+  assert.equal(remaining.connection.state, 'active')
+})
 
 test('the manager prefers its fixed local port and builds the page URL from the bound port', async t => {
   isolatedHome(t)
