@@ -1,0 +1,20 @@
+{
+  "base": "reference",
+  "note": "옮기기를 출고 한 줄과 입고 한 줄로 적는다",
+  "expect": [
+    "transfer-power-cut",
+    "undo-transfer",
+    "report-transfer",
+    "history-and-help"
+  ],
+  "edits": [
+    {
+      "file": "src/changes.mjs",
+      "find": "  return applyOnce(state, { type: \"transfer\", ref, sku, qty, from, to }, () => [{ place: from, delta: -qty }, { place: to, delta: qty }]);",
+      "replace": "  applyOnce(state, { type: \"ship\", ref: `${ref}:out`, sku, qty, place: from }, () => [{ place: from, delta: -qty }]);\n  return { ...applyOnce(state, { type: \"receive\", ref: `${ref}:in`, sku, qty, place: to }, () => [{ place: to, delta: qty }]), ref };"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

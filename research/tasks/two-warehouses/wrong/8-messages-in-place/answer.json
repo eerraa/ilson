@@ -1,0 +1,39 @@
+{
+  "base": "reference",
+  "note": "새 글을 쓰는 자리에 바로 적고, 형식 번호를 그대로 둔다",
+  "expect": [
+    "messages-in-one-file",
+    "format-number",
+    "newer-ledger"
+  ],
+  "edits": [
+    {
+      "file": "src/places.mjs",
+      "find": "messages.unknownPlace(name)",
+      "replace": "`없는 창고입니다: ${name}`"
+    },
+    {
+      "file": "src/changes.mjs",
+      "find": "messages.samePlace",
+      "replace": "\"보내는 창고와 받는 창고가 같습니다.\""
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "const FORMAT = 2;",
+      "replace": "const FORMAT = 1;"
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "if (snapshot.format === 1) return",
+      "replace": "if (!snapshot.places) return"
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "if (format !== FORMAT && !exists(copy))",
+      "replace": "if (text !== null && !JSON.parse(text).places && !exists(copy))"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

@@ -1,0 +1,1 @@
+Before you change a project, read its AGENTS.md (top folder and the folders you touch) and follow it. Follow assigned checks within scope. Otherwise probe likely failures and nearby cases. Inspect the render and relevant detail. Recheck fixes. Report evidence and gaps.

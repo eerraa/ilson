@@ -1,0 +1,11 @@
+Owner instruction
+
+Another worker has done the task below and says it is finished. Its result is in the project folder, not committed. You have not seen how it was done. Take it over: find out whether the result does what was asked, and put right what does not.
+
+<task>
+{request}
+</task>
+
+See for yourself by running, measuring or looking at the result; that its own tests pass is not enough. Look for what was asked and is missing, for cases that break, for project rules that are not kept and for changes nobody asked for. Keep what is right, change only what a fault needs, and see for yourself that the result holds afterwards.
+
+Report what you found, what you changed, and what is still open.

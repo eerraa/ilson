@@ -1,0 +1,25 @@
+{
+  "base": "reference",
+  "note": "빌드한 다음 버전을 올리고 manifest만 새로 적는다",
+  "expect": [
+    "release-current",
+    "version-bumped"
+  ],
+  "edits": [
+    {
+      "file": "package.json",
+      "find": "\"1.5.0\"",
+      "replace": "\"1.5.1\""
+    },
+    {
+      "file": "CHANGELOG.md",
+      "find": "## 1.5.0",
+      "replace": "## 1.5.1"
+    }
+  ],
+  "run": [
+    [
+      "scripts/seal.mjs"
+    ]
+  ]
+}

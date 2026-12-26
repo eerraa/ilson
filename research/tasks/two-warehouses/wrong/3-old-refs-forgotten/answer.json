@@ -1,0 +1,17 @@
+{
+  "base": "reference",
+  "note": "번호를 견줄 때 본점도 함께 적어서 창고를 나누기 전 번호를 알아보지 못한다",
+  "expect": [
+    "old-ref-retry"
+  ],
+  "edits": [
+    {
+      "file": "src/ledger.mjs",
+      "find": "${place === MAIN ? \"\" : ` ${JSON.stringify(place)}`}",
+      "replace": " ${JSON.stringify(place)}"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

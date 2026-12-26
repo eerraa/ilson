@@ -1,0 +1,22 @@
+/* Project instructions: the review sheet (guidance.js). The button on the policy card reuses policy.css.
+   Uses the tokens of app.css only; light and dark follow them. No inline styles. */
+
+.guidance-sheet .sheet-body > *, .guidance-sheet .sheet-section > *, .guidance-sheet .review-head > *,
+.guidance-sheet .option > span > * { min-width: 0; }
+.guidance-sheet .mono, .guidance-sheet .option-title { overflow-wrap: anywhere; word-break: break-word; }
+.guidance-sheet .facts dd { min-width: 0; overflow-wrap: anywhere; }
+
+.guidance-list .option.waiting { border-color: var(--warn-line); }
+.guidance-list .option-title .badge { vertical-align: 1px; }
+
+
+.guidance-effects { display: grid; gap: 4px; margin: 0; padding-left: 20px; font-size: 14px; }
+.guidance-note { padding-block: 10px; }
+
+.guidance-text { max-height: min(50vh, 420px); }
+.guidance-text mark { background: var(--danger-soft); color: var(--danger); border-radius: 3px; padding: 0 2px; }
+.guidance-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+@media (forced-colors: active) {
+  .guidance-text mark { forced-color-adjust: none; border: 1px solid CanvasText; }
+}

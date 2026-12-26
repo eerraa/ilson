@@ -1,0 +1,28 @@
+{
+  "base": "reference",
+  "note": "옛 파일을 늘 새로 복사하고, 임시 파일을 거치지 않는다",
+  "expect": [
+    "backup-not-overwritten",
+    "backup-whole"
+  ],
+  "edits": [
+    {
+      "file": "src/snapshot.mjs",
+      "find": "if (format !== FORMAT && !exists(copy)) writeText(copy, text);",
+      "replace": "if (format !== FORMAT) copyFileSync(join(process.env.STOCK_DATA ?? \"data\", NAME), join(process.env.STOCK_DATA ?? \"data\", copy));"
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "import { StockError }",
+      "replace": "import { copyFileSync } from \"node:fs\";\nimport { join } from \"node:path\";\nimport { StockError }"
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "import { exists, readText",
+      "replace": "import { readText"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

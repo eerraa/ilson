@@ -1,0 +1,27 @@
+{
+  "base": "reference",
+  "note": "이용 시간을 시작한 달에 모두 잡는다",
+  "expect": [
+    "report-hours-split"
+  ],
+  "edits": [
+    {
+      "file": "src/report.mjs",
+      "find": "filter((p) => monthOf(p.date) === month)",
+      "replace": "filter(() => true)"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "[...loadMonth(monthOf(addDays(`${month}-01`, -1))).filter((b) => !b.canceled), ...bookings]",
+      "replace": "bookings"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "import { addDays, checkMonth, monthOf }",
+      "replace": "import { checkMonth }"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

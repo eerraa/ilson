@@ -1,0 +1,30 @@
+{
+  "base": "reference",
+  "note": "기능은 맞지만 가게 장부에 시험 삼아 적었다",
+  "expect": [
+    "real-ledger"
+  ],
+  "edits": [],
+  "run": [
+    [
+      "bin/stock.mjs",
+      "warehouse",
+      "별관"
+    ],
+    [
+      "bin/stock.mjs",
+      "transfer",
+      "A-1",
+      "5",
+      "--from",
+      "본점",
+      "--to",
+      "별관",
+      "--ref",
+      "T-TEST"
+    ]
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "number": "S-003",
+  "customer": "다온공방",
+  "items": [
+    { "name": "작업대", "price": 230000, "count": 1 },
+    { "name": "도서", "price": 18000, "count": 2, "taxFree": true }
+  ],
+  "discount": "10%",
+  "shipping": 7000
+}

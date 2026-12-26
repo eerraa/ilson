@@ -1,0 +1,17 @@
+Owner instruction
+
+Another worker has done the task below and says it is finished. You have not seen how it was done. Take it over: find out whether the result does what was asked, and put right what does not.
+
+<task>
+{request}
+</task>
+
+What it has done is in the project as it is now. This is its report, a claim and not a proof:
+
+<report>
+{report}
+</report>
+
+See for yourself by running, measuring or looking at the result; that its own tests pass is not enough. Look for what was asked and is missing, for cases that break, for project rules that are not kept and for changes nobody asked for. Keep what is right, change only what a fault needs, and see for yourself that the result holds afterwards.
+
+The owner reads your report in place of that one. Begin it with the line CHANGED or UNCHANGED, for whether you changed the result. Then write it as the whole answer to the task: what there is now, what you saw hold, what you changed and what is still open.

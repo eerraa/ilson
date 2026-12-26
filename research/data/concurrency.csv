@@ -1,0 +1,14 @@
+version,test,arrangement,measured,value,unit
+before,mixed work for 15 s,10 workers in one process,commands finished,137,commands
+before,mixed work for 15 s,10 workers in 10 processes,commands finished,138,commands
+before,mixed work for 15 s,10 workers in one process,median file read,22,ms
+before,mixed work for 15 s,10 workers in 10 processes,median file read,39,ms
+before,10 long commands at once,one process,started,8,commands
+before,10 new files at once in one folder (10 rounds),one process,succeeded per round,1,files
+before,one endless search beside 9 reads,one process,reads that timed out after 30 s,9,reads
+after,mixed work for 15 s,24 workers in one process,commands finished,179,commands
+after,mixed work for 15 s,24 workers in 24 processes,commands finished,133,commands
+after,24 long commands at once,one process,started,24,commands
+after,24 new files at once in one folder (10 rounds),one process,succeeded in all rounds,240,files
+after,24 new files at once in one folder (10 rounds),one process,time per round,2.2,s
+after,one endless search beside 23 reads and searches,one process,longest answer,0.3,s

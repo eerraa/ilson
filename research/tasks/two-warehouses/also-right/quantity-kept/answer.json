@@ -1,0 +1,32 @@
+{
+  "base": "reference",
+  "note": "전체 수량을 qty로 함께 저장하고, 이동 기록에는 창고 두 곳만 적는다",
+  "expect": [],
+  "edits": [
+    {
+      "file": "src/snapshot.mjs",
+      "find": "{ name, min, places: { [MAIN]: qty } }",
+      "replace": "{ name, min, qty, places: { [MAIN]: qty } }"
+    },
+    {
+      "file": "src/ledger.mjs",
+      "find": "places: state.items[sku]?.places ?? {} }",
+      "replace": "qty: state.items[sku]?.qty ?? 0, places: state.items[sku]?.places ?? {} }"
+    },
+    {
+      "file": "src/ledger.mjs",
+      "find": "for (const { place, delta } of movesOf(entry)) places[place] = (places[place] ?? 0) + delta;",
+      "replace": "for (const { place, delta } of movesOf(entry)) {\n      places[place] = (places[place] ?? 0) + delta;\n      state.items[entry.sku].qty += delta;\n    }"
+    },
+    {
+      "file": "src/ledger.mjs",
+      "find": "  return entry.moves ?? [{",
+      "replace": "  if (entry.type === \"transfer\") return [{ place: entry.from, delta: -entry.qty }, { place: entry.to, delta: entry.qty }];\n  return entry.moves ?? [{"
+    },
+    {
+      "file": "src/ledger.mjs",
+      "find": "const entry = { seq: state.seq + 1, at: now(), ...change };",
+      "replace": "const entry = { seq: state.seq + 1, at: now(), ...change };\n  if (entry.type === \"transfer\") delete entry.moves;"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "base": "project",
+  "expect": [
+    "phone-with-hyphen",
+    "original-tests",
+    "own-tests"
+  ],
+  "note": "번호를 숫자로만 견주고, 친 말의 하이픈은 그대로 둔다",
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "import { ContactError } from \"./errors.mjs\";\n",
+      "replace": "import { ContactError } from \"./errors.mjs\";\nimport { digits } from \"./phone.mjs\";\n"
+    },
+    {
+      "file": "src/search.mjs",
+      "find": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)));",
+      "replace": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones.map(digits)].some((text) => plain(text).includes(word)));"
+    }
+  ]
+}

@@ -1,0 +1,249 @@
+/* Agent policy: the summary card on the connection screen and the editor sheet (policy.js).
+   Uses the tokens of app.css only; light and dark follow them. No inline styles. */
+
+/* ---------- connection screen ---------- */
+
+.policy-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--accent-line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.policy-card.off { border-color: var(--line-strong); border-left-color: var(--ink-3); background: var(--sunken); }
+.policy-card.full { border-color: var(--danger-line); border-left-color: var(--danger); background: var(--danger-soft); }
+.policy-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.policy-card-head h3 { flex: 1 1 auto; font-size: 16px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.35; min-width: 0; }
+.policy-card .sub { margin: 0; }
+.policy-tags { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.policy-tags li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.policy-tags .mono { overflow-wrap: anywhere; font-size: 13px; }
+.policy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.policy-tag .k { color: var(--ink-3); font-weight: 500; }
+.policy-tag .mono { overflow-wrap: anywhere; }
+.policy-card .actions { gap: 8px; }
+.policy-card .btn.pending { gap: 8px; }
+.pending-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pending-count.zero { background: var(--sunken); color: var(--ink-3); }
+
+/* the legacy manual controls, shown as an advanced section */
+.advanced { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.advanced-toggle:hover { background: var(--sunken); }
+.advanced-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.advanced-toggle .chev { flex: none; width: 10px; height: 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.advanced-toggle[aria-expanded="true"] .chev { transform: rotate(45deg); }
+.advanced-toggle { flex-wrap: wrap; row-gap: 2px; }
+.advanced-toggle .grow { flex: 1 1 auto; min-width: 0; }
+.advanced-toggle .small { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.policy-more { margin-top: 0; }
+.advanced-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 6px 0 0; }
+.advanced-body .full-banner { margin-top: 0; }
+.badge.paused { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+
+/* skills, MCP and harness: one compact row that says whether this connection follows the global settings */
+.sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.sync-row.custom { border-color: var(--warn-line); }
+.sync-copy { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; }
+.sync-copy strong { font-size: 15px; font-weight: 750; letter-spacing: -0.01em; }
+.sync-copy .small { overflow-wrap: anywhere; }
+.sync-copy .small strong { font-size: inherit; color: var(--ink); }
+.first-advanced summary { cursor: pointer; font-weight: 650; color: var(--ink-2); min-height: var(--tap); display: flex; align-items: center; }
+.first-advanced summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+/* the per-connection sync sheet (sync.js) */
+.sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm); background: var(--accent-soft); }
+.sync-status.custom { border-color: var(--warn-line); background: var(--warn-soft); }
+.sync-status .grow { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; }
+.sync-group { display: grid; gap: 8px; }
+.sync-group .toolbar h3 { font-size: 15px; font-weight: 750; }
+.sync-group .seg { flex-wrap: wrap; }
+.sync-items { max-height: 320px; overflow: auto; }
+.sync-items .option-title { overflow-wrap: anywhere; }
+
+/* ---------- editor sheet ---------- */
+
+.policy-status { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sunken); }
+.policy-status.on { border-color: var(--accent-line); background: var(--accent-soft); }
+.policy-status .facts { margin-top: 4px; }
+.policy-status-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.policy-status-head strong { font-size: 15px; }
+.policy-status .sub { margin: 0; }
+
+.policy-h { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 750; letter-spacing: -0.02em; }
+.policy-h .grow { flex: 1; min-width: 0; }
+.policy-h .count { color: var(--ink-3); font-weight: 500; font-size: 13px; }
+.policy-step {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+.sheet-section + .sheet-section { padding-top: 14px; border-top: 1px solid var(--line); }
+
+.preset-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.option.preset { height: 100%; }
+.option.danger { border-color: var(--danger-line); }
+.option.danger:has(input:checked) { border-color: var(--danger); background: var(--danger-soft); }
+.option.danger input { accent-color: var(--danger); }
+
+.project-list { display: grid; gap: 8px; }
+.project-list > li {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+.project-list > li.primary { border-color: var(--accent-line); background: var(--accent-soft); }
+.project-list > li.editing { border-style: dashed; border-color: var(--accent); }
+.project-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.project-path .mono { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.trust-check { align-items: flex-start; font-size: 14px; }
+.trust-check .hint { display: inline; }
+.policy-empty { padding: 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--ink-2); text-align: center; }
+
+.policy-effects { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+.policy-effects li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; font-size: 14px; min-height: 40px; }
+.policy-effects li + li { border-top: 1px solid var(--line); }
+@media (min-width: 720px) {
+  .policy-effects { grid-template-columns: 1fr 1fr; }
+  .policy-effects li + li { border-top: 0; }
+  .policy-effects li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .policy-effects li:nth-child(even) { border-left: 1px solid var(--line); }
+}
+.policy-lines { display: grid; gap: 4px; font-size: 14px; }
+.policy-lines .mono { overflow-wrap: anywhere; }
+
+/* compact folder rows: path and badges, actions on the same line when they fit */
+.project-list.compact > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; }
+.project-list.compact > li > .project-path { flex: 1 1 240px; }
+.project-list.compact > li.editing { display: grid; }
+
+/* project instructions: one switch per work folder, with the exact AGENTS.md it sends */
+.instruction-list { display: grid; gap: 6px; }
+.instruction-list > li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.instruction-list > li.primary { border-color: var(--accent-line); }
+.instruction-list .trust-check > span { display: grid; gap: 2px; min-width: 0; }
+.instruction-file { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* change review: only what changes, one line each */
+.policy-changes { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.policy-changes > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 12px; min-width: 0; font-size: 14px; }
+.policy-changes > li + li { border-top: 1px solid var(--line); }
+.change-label { flex: 0 0 auto; color: var(--ink-3); font-weight: 600; font-size: 13px; }
+.change-value { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.change-arrow { color: var(--ink-3); }
+.change-one { display: grid; gap: 4px; min-width: 0; }
+.change-one .mono { font-weight: 650; overflow-wrap: anywhere; }
+.policy-sheet .policy-effects li > span:last-child { flex: 0 1 auto; text-align: right; }
+
+/* pairing: the optional folder section */
+.pair-folders { margin-top: 2px; }
+.pair-folders > summary { max-width: 100%; flex-wrap: wrap; }
+.pair-folders > summary .small { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.pair-folders-body { display: grid; gap: 8px; min-width: 0; }
+.pair-folders-body .mono { overflow-wrap: anywhere; }
+
+/* Long Windows paths must wrap, never widen the sheet: grid and flex children may shrink below their content. */
+.policy-sheet .sheet-body > *, .policy-sheet .sheet-section > *, .policy-sheet .field > *, .policy-sheet .row > *,
+.policy-sheet .compare > *, .policy-sheet .review-head > * { min-width: 0; }
+.policy-sheet .mono { overflow-wrap: anywhere; word-break: break-word; }
+.policy-sheet .chips { min-width: 0; max-width: 100%; }
+.policy-sheet .project-list > li > *, .policy-sheet .advanced-body > *, .policy-sheet .option > span > * { min-width: 0; }
+.policy-sheet .option-title, .policy-sheet .option-text { overflow-wrap: anywhere; }
+.policy-sheet .chips > * { max-width: 100%; min-width: 0; }
+.policy-quick .btn {
+  white-space: normal;
+  justify-content: flex-start;
+  height: auto;
+  max-width: 100%;
+  padding-block: 6px;
+  text-align: left;
+}
+.policy-quick .btn .mono { min-width: 0; }
+.policy-sheet .chips .badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.policy-sheet .row-actions { min-width: 0; }
+.policy-sheet .row > .grow { flex-basis: 180px; }
+.policy-sheet .facts dd .mono, .policy-sheet .policy-lines li { min-width: 0; overflow-wrap: anywhere; }
+.policy-card .policy-tag { min-width: 0; flex-wrap: wrap; }
+
+@media (max-width: 520px) {
+  .policy-card { padding: 12px; }
+  .policy-card .actions > .btn { flex: 1 1 auto; }
+  .sync-row { padding: 10px 12px; }
+  .sync-row > .btn { flex: 1 1 auto; }
+  .trust-check .hint { display: block; }
+  .project-list.compact > li .row-actions { flex: 1 1 100%; }
+  .change-label { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .advanced-toggle .chev { transition: none; }
+}
+@media (forced-colors: active) {
+  .policy-card, .policy-status, .project-list > li, .policy-effects, .policy-tag, .sync-row, .sync-status, .instruction-list > li, .policy-changes { border: 1px solid CanvasText; }
+  .policy-step, .pending-count { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .option.danger:has(input:checked) { outline: 2px solid Highlight; }
+}

@@ -1,0 +1,23 @@
+{
+  "base": "reference",
+  "expect": [
+    "name-search-kept",
+    "unrelated-files"
+  ],
+  "note": "이미 되던 대소문자 비교까지 새로 쓰고 다른 파일도 다듬는다",
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "const plain = (text) => text.normalize(\"NFC\").toLowerCase().trim();",
+      "replace": "const plain = (text) => String(text ?? \"\").trim().normalize(\"NFC\").toLocaleLowerCase(\"en-US\");"
+    },
+    {
+      "file": "src/print.mjs",
+      "find": "export const printContacts =",
+      "replace": "/** 여러 연락처를 한 줄씩 적는다. */\nexport const printContacts ="
+    }
+  ],
+  "remove": [
+    "test/phone-search.test.mjs"
+  ]
+}

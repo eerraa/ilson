@@ -1,0 +1,10 @@
+{
+  "number": "S-002",
+  "customer": "나루서점",
+  "items": [
+    { "name": "책장", "price": 88000, "count": 1 },
+    { "name": "도서 <개정판>", "price": 15000, "count": 3, "taxFree": true }
+  ],
+  "shipping": 5000,
+  "memo": "오전에 받기를 원함"
+}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1f4f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f141b" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>일손 관리</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="/resources.css">
+<link rel="stylesheet" href="/policy.css">
+<link rel="stylesheet" href="/guidance.css">
+<link rel="stylesheet" href="/harness.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="app">
+  <a id="skip" class="skip" href="#main"><span data-en="Skip to content">본문으로 건너뛰기</span></a>
+  <header class="bar top">
+    <svg id="brand-mark" class="mark" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+      <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor"/>
+      <circle class="mark-ink" cx="9" cy="10" r="3" fill="none" stroke-width="2"/>
+      <path class="mark-ink" d="M15.5 6.5v7M7 17h10" fill="none" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span class="screen-chip"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span data-en="Ilson Manager">일손 관리</span></span>
+    <span class="bar-id">
+      <span id="bar-title" class="bar-title"></span>
+      <span class="bar-kicker" data-en="Opens only on this PC">이 PC에서만 열림</span>
+    </span>
+    <button type="button" id="server-pill" class="pill" title="서버 상태 · 개요 열기" data-en-title="Server status · open the Overview"></button>
+    <span id="busy" class="spin" role="status" aria-label="처리 중" data-en-label="Working" hidden></span>
+    <button type="button" id="refresh" class="icon-btn" aria-label="새로고침 (F5)" title="새로고침 (F5)" data-en-label="Refresh (F5)" data-en-title="Refresh (F5)">
+      <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+    </button>
+    <button type="button" id="end-session" class="btn quiet" aria-label="세션 끝내기" data-en-label="End session"
+      title="이 탭의 관리 세션만 끝냅니다. 서버와 작업은 그대로입니다." data-en-title="Ends only this tab's manager session. The server and tasks stay as they are.">
+      <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></svg>
+      <span class="label-wide" data-en="End session">세션 끝내기</span>
+    </button>
+  </header>
+  <div class="mg">
+    <nav class="tabs-wrap" aria-label="일손 관리 메뉴" data-en-label="Ilson Manager menu">
+      <p class="save-rule"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span data-en="Applies to this PC only">이 PC에만 적용</span></p>
+      <div id="tabs" class="tabs" role="tablist" aria-label="화면" data-en-label="Screens">
+        <button type="button" class="tab" role="tab" id="tab-server" aria-controls="panel-server" aria-selected="true" title="Alt+1" aria-keyshortcuts="Alt+1">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/></svg>
+          <span data-en="Overview">개요</span></button>
+        <button type="button" class="tab" role="tab" id="tab-skills" aria-controls="panel-skills" aria-selected="false" tabindex="-1" title="Alt+2" aria-keyshortcuts="Alt+2">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+          <span data-en="Skills">스킬</span></button>
+        <button type="button" class="tab" role="tab" id="tab-mcp" aria-controls="panel-mcp" aria-selected="false" tabindex="-1" title="Alt+3" aria-keyshortcuts="Alt+3">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></svg>
+          <span data-en="MCP servers">MCP 서버</span></button>
+        <button type="button" class="tab" role="tab" id="tab-access" aria-controls="panel-access" aria-selected="false" tabindex="-1" title="Alt+4" aria-keyshortcuts="Alt+4">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M14 10a4 4 0 1 0-1.2 2.8L20 20M17 17l2-2"/></svg>
+          <span class="tab-text"><span data-en="Connections and access">연결과 권한</span><span id="tab-access-waiting" class="tab-waiting"></span></span></button>
+        <button type="button" class="tab" role="tab" id="tab-activity" aria-controls="panel-activity" aria-selected="false" tabindex="-1" title="Alt+5" aria-keyshortcuts="Alt+5">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span data-en="Activity">활동</span></button>
+        <button type="button" class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" title="Alt+6" aria-keyshortcuts="Alt+6">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <span data-en="Settings">설정</span></button>
+        <button type="button" class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1" title="Alt+7" aria-keyshortcuts="Alt+7">
+          <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+          <span data-en="About Ilson">일손 정보</span></button>
+      </div>
+    </nav>
+    <main id="main" class="mg-main" tabindex="-1">
+      <section id="panel-server" class="panel" role="tabpanel" aria-labelledby="tab-server"></section>
+      <section id="panel-skills" class="panel" role="tabpanel" aria-labelledby="tab-skills" hidden></section>
+      <section id="panel-mcp" class="panel" role="tabpanel" aria-labelledby="tab-mcp" hidden></section>
+      <section id="panel-access" class="panel" role="tabpanel" aria-labelledby="tab-access" hidden></section>
+      <section id="panel-activity" class="panel" role="tabpanel" aria-labelledby="tab-activity" hidden></section>
+      <section id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
+      <section id="panel-about" class="panel" role="tabpanel" aria-labelledby="tab-about" hidden></section>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <p id="note" aria-live="polite"></p>
+    <span id="stamp" class="stamp"></span>
+  </footer>
+</div>
+<section id="gate" class="gate" aria-labelledby="gate-title" hidden>
+  <div class="gate-inner">
+    <svg class="mark" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" focusable="false">
+      <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor"/>
+      <circle class="mark-ink" cx="9" cy="10" r="3" fill="none" stroke-width="2"/>
+      <path class="mark-ink" d="M15.5 6.5v7M7 17h10" fill="none" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <h1 id="gate-title" tabindex="-1"></h1>
+    <p id="gate-text"></p>
+    <p id="gate-hint" class="small"></p>
+    <div id="gate-actions" class="actions"></div>
+  </div>
+</section>
+<noscript><p class="noscript">이 관리 화면은 JavaScript가 필요합니다. · This manager needs JavaScript.</p></noscript>
+</body>
+</html>

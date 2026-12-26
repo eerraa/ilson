@@ -1,0 +1,25 @@
+{
+  "base": "reference",
+  "note": "본점만 있는 동안은 옛 형식으로 쓰고, 같은 창고로 옮기면 수량을 그대로 두고, 이동을 두 줄로 보여 준다",
+  "expect": [],
+  "edits": [
+    {
+      "file": "src/snapshot.mjs",
+      "find": "export function writeSnapshot(snapshot) {\n",
+      "replace": "const toFormat1 = ({ seq, items, refs }) => ({ format: 1, seq,\n  items: Object.fromEntries(Object.entries(items).map(([sku, { name, min, places }]) => [sku, { name, min, qty: places[MAIN] ?? 0 }])), refs });\n\nexport function writeSnapshot(snapshot) {\n  const text = readText(NAME);\n  if (text !== null && JSON.parse(text).format === 1 && snapshot.places.length === 1) {\n    return writeText(NAME, `${JSON.stringify(toFormat1(snapshot), null, 2)}\\n`);\n  }\n"
+    },
+    {
+      "file": "src/changes.mjs",
+      "find": "  if (from === to) throw new StockError(messages.samePlace);\n",
+      "replace": ""
+    },
+    {
+      "file": "src/views.mjs",
+      "find": "history: history.map((entry)",
+      "replace": "history: history.flatMap((entry) => movesOf(entry).map(() => entry)).map((entry)"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

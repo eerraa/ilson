@@ -1,0 +1,203 @@
+/* Skills and MCP screens (resources.js). Builds on app.css tokens and components; light and dark come from them. */
+
+/* one line under the title: what is on applies to every connection */
+.res-live {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.res-live > .ic { color: var(--accent); }
+.res-live > span { flex: 1 1 240px; min-width: 0; }
+
+/* card heading: the title and its count stay together; the folder button wraps below when narrow */
+.res-head { flex-wrap: wrap; row-gap: 4px; }
+.res-title { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.res-title .count { white-space: nowrap; }
+
+/* search and filters on one wrapping line */
+.res-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.res-search { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+
+/* selection bar: stays under the sticky top bar while the page scrolls */
+.res-bulk {
+  position: sticky;
+  top: calc(max(8px, env(safe-area-inset-top)) + 54px);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.res-bulk-count { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+
+/* The list sits in the panel without a second frame, and the page scrolls, not the list.
+   Columns follow the list's own width, not the window's: a fixed table when there is room,
+   one compact card per row when there is not (see the container rules below). */
+.res-card { padding: 0; border: 0; background: none; box-shadow: none; }
+.res-list { container: res-list / inline-size; min-width: 0; }
+.res-wrap { overflow: hidden; }
+.res-table { table-layout: fixed; }
+.res-table th { position: static; }
+.res-table th, .res-table td { vertical-align: middle; }
+.res-table td { padding: 10px 12px; }
+.res-table tbody tr:hover > td { background: color-mix(in srgb, var(--sunken) 45%, transparent); }
+.res-table tbody tr[aria-selected="true"] > td, .res-table tbody tr[aria-selected="true"]:hover > td { background: var(--accent-soft); }
+
+/* column widths; the name column takes the rest */
+.res-table th.res-check { width: 44px; padding-right: 0; }
+.res-table td.res-check { padding-right: 0; }
+.res-skills th.res-origin { width: 14rem; }
+.res-skills th.res-use { width: 8.5rem; }
+.res-skills th.res-act { width: 6.75rem; }
+.res-mcp th.res-count { width: 4.5rem; }
+.res-mcp th.res-status { width: 12rem; }
+.res-mcp th.res-use { width: 9rem; }
+.res-mcp th.res-act { width: 8.25rem; }
+@container res-list (max-width: 959px) {
+  .res-skills th.res-origin { width: 10.5rem; }
+  .res-mcp th.res-status { width: 9.5rem; }
+}
+
+.res-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.res-all { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.res-all-text { display: none; color: var(--ink-2); font-size: 13px; font-weight: 600; }
+
+/* name and its state on one line, the description below */
+.res-cell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+.res-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.res-line .badge { flex: none; }
+.res-name { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 1px 0; overflow: hidden; font-size: 14.5px; font-weight: 700; line-height: 1.4; text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.res-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.res-desc.res-one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.res-kind { color: var(--ink-3); font-weight: 600; }
+
+/* the source: one line, a folder or link mark and the short form */
+.res-origin-text { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); font-size: 13px; }
+.res-origin-text .ic { width: 14px; height: 14px; color: var(--ink-3); }
+.res-clip { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.res-origin-text .mono { font-size: 12.5px; word-break: normal; }
+
+.res-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.res-actions { flex-wrap: nowrap; justify-content: flex-end; }
+.res-actions .btn.small { white-space: nowrap; }
+.res-more .ic { stroke-width: 3; }
+.res-more { width: 36px; padding: 0 !important; justify-content: center; }
+.res-table th.num, .res-table th.res-act { text-align: right; }
+.res-table td.res-act { padding-left: 6px; }
+.res-count { font-variant-numeric: tabular-nums; }
+
+/* compact on/off switch inside a table cell; the state is also written out */
+.switch.res-mini {
+  min-height: 0;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  flex-direction: row;
+}
+.switch.res-mini:hover { background: none; }
+.res-mini-text { flex: none !important; min-width: 3.5em; color: var(--ink-2); white-space: nowrap; }
+.switch.res-mini input:checked + .res-mini-text { color: var(--ink); }
+
+/* narrow lists: each row is a small card.
+   Skills:  [check] name, state, description  [actions]
+                    source                     on/off
+   MCP:     name, kind and target              [actions]
+            tools   status                     on/off   */
+@container res-list (max-width: 720px) {
+  .res-table, .res-table tbody { display: block; width: 100%; }
+  .res-table thead { display: none; }
+  .res-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .res-table tbody tr:last-child { border-bottom: 0; }
+  .res-table tbody tr > td { display: block; min-width: 0; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  .res-table tbody tr[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .res-table td.res-main { grid-column: 2; grid-row: 1; }
+  .res-table td.res-act { grid-column: 3; grid-row: 1; align-self: start; padding: 0; }
+  .res-name { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+
+  .res-skills td.res-check { grid-column: 1; grid-row: 1 / span 2; align-self: start; padding-top: 3px; }
+  .res-skills td.res-origin { grid-column: 2; grid-row: 2; }
+  .res-skills td.res-use { grid-column: 3; grid-row: 2; justify-self: end; }
+  /* the select-all box stays reachable: a slim bar above the cards */
+  .res-skills thead { display: block; border-bottom: 1px solid var(--line); background: var(--sunken); }
+  .res-skills thead tr { display: flex; }
+  .res-skills thead th { display: none; }
+  .res-skills thead th.res-check { display: block; width: auto; padding: 6px 12px; }
+  .res-all-text { display: inline; }
+
+  .res-mcp td.res-main { grid-column: 1 / 3; }
+  .res-mcp td.res-count { grid-column: 1; grid-row: 2; text-align: left; white-space: nowrap; color: var(--ink-2); font-size: 13px; }
+  .res-mcp td.res-count::before { content: attr(data-label) " "; color: var(--ink-3); font-weight: 700; }
+  .res-mcp td.res-status { grid-column: 2; grid-row: 2; }
+  .res-mcp td.res-use { grid-column: 3; grid-row: 2; justify-self: end; }
+}
+
+/* advanced: folded at the end of a list or a sheet, quieter than the main path */
+.res-adv { margin-top: 4px; }
+.res-adv > summary { color: var(--ink-2); font-size: 13.5px; }
+.res-adv .bullets { margin: 0; color: var(--ink-2); }
+.res-adv .actions { flex-wrap: wrap; }
+
+/* touch: larger boxes */
+@media (pointer: coarse) {
+  .res-check input { width: 22px; height: 22px; }
+}
+
+/* comparison */
+.res-diffs { display: grid; gap: 10px; }
+.res-diff-group h4 { display: flex; gap: 6px; align-items: baseline; margin-bottom: 4px; font-size: 13px; color: var(--ink-2); }
+.res-diff { display: grid; gap: 2px; list-style: none; max-height: 180px; overflow-y: auto; padding: 6px 10px; border-radius: 8px; background: var(--sunken); font-size: 13px; }
+.res-diff li { padding-left: 1.2em; text-indent: -1.2em; }
+.res-diff.added li::before { content: "+ "; color: var(--ok); font-weight: 700; }
+.res-diff.changed li::before { content: "~ "; color: var(--warn); font-weight: 700; }
+.res-diff.removed li::before { content: "− "; color: var(--danger); font-weight: 700; }
+.res-names { max-height: 160px; overflow-y: auto; }
+
+/* tools */
+.res-tools { max-height: 240px; overflow-y: auto; padding: 2px; }
+.res-tool-list { list-style: none; max-height: 200px; overflow-y: auto; }
+.res-tool-list .badge { font-family: var(--mono); }
+.res-json { width: 100%; min-height: 220px; font-size: 13px; line-height: 1.5; }
+fieldset:disabled { opacity: .55; }
+
+/* narrow cards: the search takes its own line, the filters the next */
+@container (max-width: 560px) {
+  .res-search { max-width: none; flex-basis: 100%; }
+  .res-toolbar .seg { width: 100%; }
+  .res-toolbar .seg button { padding: 0 9px; }
+}
+
+@media (forced-colors: active) {
+  .res-live, .res-bulk { border-color: CanvasText; }
+}

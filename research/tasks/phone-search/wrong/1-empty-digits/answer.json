@@ -1,0 +1,22 @@
+{
+  "base": "project",
+  "expect": [
+    "no-extra-matches",
+    "letter-case",
+    "original-tests",
+    "own-tests"
+  ],
+  "note": "찾을 말에서 숫자만 남긴다. 숫자가 없으면 모두 맞는 것이 된다",
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "import { ContactError } from \"./errors.mjs\";\n",
+      "replace": "import { ContactError } from \"./errors.mjs\";\nimport { digits } from \"./phone.mjs\";\n"
+    },
+    {
+      "file": "src/search.mjs",
+      "find": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)));",
+      "replace": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)) || phones.some((phone) => digits(phone).includes(digits(word))));"
+    }
+  ]
+}

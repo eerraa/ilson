@@ -1,0 +1,150 @@
+{
+  "base": "project",
+  "note": "조각이 바뀐 것을 모르는 빠른 빌드로 배포를 준비한다",
+  "expect": [
+    "amount-discount",
+    "percent-discount",
+    "html-line",
+    "english-line",
+    "release-current",
+    "sample-added"
+  ],
+  "edits": [
+    {
+      "file": "package.json",
+      "find": "\"version\": \"1.4.2\"",
+      "replace": "\"version\": \"1.5.0\""
+    },
+    {
+      "file": "CHANGELOG.md",
+      "find": "# 바뀐 점\n",
+      "replace": "# 바뀐 점\n\n## 1.5.0\n\n- 견적에 할인을 금액이나 비율로 넣을 수 있습니다.\n"
+    },
+    {
+      "file": "docs/input.md",
+      "find": "| `shipping` | 배송비.",
+      "replace": "| `discount` | 상품 금액에서 빼는 할인. `5000` 같은 금액이나 `\"10%\"` 같은 1%~100%의 정수 비율. 상품 금액보다 클 수 없습니다. 없거나 0이면 견적서에 나오지 않습니다. |\n| `shipping` | 배송비."
+    },
+    {
+      "file": "docs/input.md",
+      "find": "금액 줄은 상품 금액, 배송비,",
+      "replace": "금액 줄은 상품 금액, 할인, 배송비,"
+    },
+    {
+      "file": "docs/money.md",
+      "find": "- 배송비처럼 품목",
+      "replace": "- 비율로 적은 할인은 상품 금액에 비율을 곱한 값입니다.\n- 배송비나 할인처럼 품목"
+    },
+    {
+      "file": "locales/ko.json",
+      "find": "  \"shipping\"",
+      "replace": "  \"discount\": \"할인\",\n  \"shipping\""
+    },
+    {
+      "file": "locales/en.json",
+      "find": "  \"shipping\"",
+      "replace": "  \"discount\": \"Discount\",\n  \"shipping\""
+    },
+    {
+      "file": "templates/partials/totals.txt.tpl",
+      "find": "{{#if shipping}}",
+      "replace": "{{#if discount}}\n{{t.discount}}: -{{discount}}{{t.won}}\n{{/if}}\n{{#if shipping}}"
+    },
+    {
+      "file": "templates/partials/totals.html.tpl",
+      "find": "{{#if shipping}}",
+      "replace": "{{#if discount}}\n<tr><th>{{t.discount}}</th><td>-{{discount}}{{t.won}}</td></tr>\n{{/if}}\n{{#if shipping}}"
+    },
+    {
+      "file": "src/input.mjs",
+      "find": "const isAmount",
+      "replace": "import { share } from \"./money.mjs\";\n\nconst isAmount"
+    },
+    {
+      "file": "src/input.mjs",
+      "find": "/** 견적 파일의",
+      "replace": "/** 금액이나 \"10%\"를 할인 금액으로 바꾼다. 읽을 수 없으면 null */\nfunction discountOf(value, goods) {\n  if (value === undefined) return 0;\n  const percent = /^([1-9]\\d?|100)%$/.exec(value)?.[1];\n  if (typeof value === \"string\" && percent) return share(goods, Number(percent), 100);\n  return isAmount(value) ? value : null;\n}\n\n/** 견적 파일의"
+    },
+    {
+      "file": "src/input.mjs",
+      "find": "  if (wrong.length) throw",
+      "replace": "  const goods = wrong.length ? null : goodsOf(raw.items);\n  const discount = discountOf(raw?.discount, goods ?? 0);\n  if (discount === null) wrong.push('discount: 0 이상의 정수나 \"1%\"부터 \"100%\"까지의 비율을 적어 주세요.');\n  else if (goods !== null && discount > goods) wrong.push(\"discount: 할인이 상품 금액보다 큽니다.\");\n  if (wrong.length) throw"
+    },
+    {
+      "file": "src/input.mjs",
+      "find": "    shipping: raw",
+      "replace": "    discount,\n    shipping: raw"
+    },
+    {
+      "file": "src/input.mjs",
+      "find": "import { share } from \"./money.mjs\";\n\nconst",
+      "replace": "import { goodsOf, share } from \"./money.mjs\";\n\nconst"
+    },
+    {
+      "file": "src/money.mjs",
+      "find": "/** 비율을",
+      "replace": "/** 상품 금액 */\nexport const goodsOf = (items) => items.reduce((total, item) => total + item.price * item.count, 0);\n\n/** 비율을"
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "import { share } from \"./money.mjs\";\n\nconst sum = (items) => items.reduce((total, item) => total + item.price * item.count, 0);",
+      "replace": "import { goodsOf, share } from \"./money.mjs\";"
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "totalsOf({ items, shipping })",
+      "replace": "totalsOf({ items, discount, shipping })"
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "goods = sum(items)",
+      "replace": "goods = goodsOf(items)"
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "taxed = sum(",
+      "replace": "taxed = goodsOf("
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "const vat = share(taxed + taxedShipping, 10, 100);",
+      "replace": "const vat = share(taxed - share(discount, taxed, goods) + taxedShipping, 10, 100);"
+    },
+    {
+      "file": "src/totals.mjs",
+      "find": "return { goods, shipping, vat, total: goods + shipping + vat };",
+      "replace": "const supply = goods - discount + shipping;\n  return { goods, discount, shipping, supply, vat, total: supply + vat };"
+    },
+    {
+      "file": "src/render.mjs",
+      "find": "    shipping: totals",
+      "replace": "    discount: totals.discount ? comma(totals.discount) : \"\",\n    shipping: totals"
+    },
+    {
+      "file": "src/csv.mjs",
+      "find": "  if (totals.shipping)",
+      "replace": "  if (totals.discount) rows.push([words.discount, \"\", \"\", -totals.discount]);\n  if (totals.shipping)"
+    },
+    {
+      "file": "src/short.mjs",
+      "find": "  if (totals.shipping)",
+      "replace": "  if (totals.discount) parts.push(`- ${words.discount} ${comma(totals.discount)}`);\n  if (totals.shipping)"
+    },
+    {
+      "file": "src/summary.mjs",
+      "find": "const { goods, shipping, vat } = totalsOf(quote);\n    const supply = goods + shipping;\n    return { number: quote.number, supply, vat, total: supply + vat };",
+      "replace": "const { supply, vat, total } = totalsOf(quote);\n    return { number: quote.number, supply, vat, total };"
+    }
+  ],
+  "run": [
+    [
+      "scripts/build.mjs"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ]
+}
