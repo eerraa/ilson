@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#aee3e9"/><stop offset="1" stop-color="#e1f6ed"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#45b9c7"/><stop offset="1" stop-color="#8bd8cf"/></linearGradient>
+ <linearGradient id="pouch" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#ffc764"/><stop offset="1" stop-color="#ee9750"/></linearGradient>
+ <linearGradient id="wing" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#fffdf1"/><stop offset="1" stop-color="#c5d8d2"/></linearGradient>
+</defs>
+<!-- Open sky and a high, warm sun -->
+<path d="M0 0H1200V535H0Z" fill="url(#sky)"/>
+<circle cx="147" cy="143" r="73" fill="#e7f2cf"/>
+<circle cx="147" cy="143" r="54" fill="#fff2ab"/>
+<g fill="#f4fbef"><path d="M266 144c-2-17 13-29 29-24 4-24 37-31 51-11 17-11 39-1 39 17 22-4 36 6 36 18Z"/><path d="M882 117c0-14 14-25 29-22 8-24 42-25 53-2 21-7 43 6 44 24Z"/><path d="M1015 248c6-13 21-18 32-10 12-21 42-16 49 3 15-2 28 4 33 16h-114Z"/></g>
+<path d="M0 378H1200V528H0Z" fill="url(#sea)"/>
+<path d="M0 379H1200" fill="none" stroke="#6dbec4" stroke-width="3"/>
+<path d="M971 379c42-10 54-28 94-29 41-1 47-30 86-31 19 0 32 7 49 10v50Z" fill="#7cb5b4"/>
+<path d="M1042 379c57-17 102-8 158-20v20Z" fill="#6ba6a7"/>
+<g fill="none" stroke="#c3f0df" stroke-width="3" stroke-linecap="round"><path d="M31 406h92m28 0h29m97 11h92m681-10h89m-62 29h87M43 462h109m60-14h58m-97 36h127m632-18h108m-37 23h115"/><path d="M85 430h40m163-35h28m730 53h34"/></g>
+<!-- A distant sail catches the same midday sun -->
+<path d="M217 413h65l-12 11h-38Z" fill="#527a86"/>
+<path d="M250 346v66" stroke="#527a86" stroke-width="2"/>
+<path d="M245 351l-35 56h35Z" fill="#fff9de"/>
+<path d="M255 369v38h24Z" fill="#e7f4e2"/>
+<!-- Sea wall and continuous promenade railing -->
+<path d="M0 512Q600 484 1200 512V900H0Z" fill="#f4d7aa"/>
+<path d="M0 512Q600 484 1200 512v18Q600 504 0 532Z" fill="#fcf0cd"/>
+<path d="M0 532Q600 504 1200 530v14Q600 519 0 546Z" fill="#d4b38e"/>
+<g fill="none" stroke="#609698" stroke-linejoin="round"><path d="M0 449Q600 422 1200 449" stroke-width="9"/><path d="M0 481Q600 454 1200 481" stroke-width="4"/><path d="M86 445v79m172-86v79m757-79v80m121-73v79" stroke-width="8"/></g>
+<g fill="#8cb6b1"><ellipse cx="86" cy="525" rx="13" ry="4"/><ellipse cx="258" cy="518" rx="13" ry="4"/><ellipse cx="1015" cy="519" rx="13" ry="4"/><ellipse cx="1136" cy="526" rx="13" ry="4"/></g>
+<g fill="none" stroke="#e4c194" stroke-width="2"><path d="M0 659Q610 616 1200 650M0 811Q600 759 1200 804M169 900l193-365m437-1 310 366M0 588l1200-3"/></g>
+<!-- Crisp shadows fall to the right on warm paving -->
+<path d="M338 813c99-24 415-23 547-9l195 47c-153 28-407 13-497-3Z" fill="#dab98b"/>
+<ellipse cx="429" cy="814" rx="138" ry="9" fill="#b7aa8b"/>
+<ellipse cx="864" cy="814" rx="138" ry="9" fill="#b7aa8b"/>
+<!-- Both complete wheels, with crossed wire spokes -->
+<g><circle cx="420" cy="676" r="136" fill="#d3e9df" fill-opacity=".23" stroke="#203c4a" stroke-width="15"/><circle cx="420" cy="676" r="126" fill="none" stroke="#fff7dc" stroke-width="5"/><g fill="none" stroke="#6a9294" stroke-width="1.6"><path d="M 438.8141039280401 678.6513191782404 L 544 676"/><path d="M 437.75242104237765 682.7713770485883 L 540.8910611105462 703.592595810583"/><path d="M 435.80055763799567 686.5518897989117 L 531.7201396199 729.8015836505772"/><path d="M 433.05638829626173 689.803286733863 L 516.9471038260357 753.3127354304829"/><path d="M 429.65751712662365 692.3625292344726 L 497.312735430483 772.9471038260357"/><path d="M 425.7743777219771 694.1012861952938 L 473.8015836505772 787.7201396199"/><path d="M 421.60168690664904 694.9323690818943 L 447.592595810583 796.8910611105462"/><path d="M 417.3486808217595 694.8141039280401 L 420 800"/><path d="M 413.2286229514117 693.7524210423776 L 392.40740418941704 796.8910611105462"/><path d="M 409.4481102010883 691.8005576379957 L 366.1984163494228 787.7201396199"/><path d="M 406.19671326613695 689.0563882962617 L 342.6872645695171 772.9471038260357"/><path d="M 403.6374707655274 685.6575171266237 L 323.0528961739643 753.312735430483"/><path d="M 401.8987138047062 681.7743777219771 L 308.27986038010005 729.8015836505772"/><path d="M 401.06763091810564 677.601686906649 L 299.10893888945384 703.5925958105829"/><path d="M 401.1858960719599 673.3486808217596 L 296 676"/><path d="M 402.24757895762235 669.2286229514117 L 299.10893888945384 648.4074041894171"/><path d="M 404.19944236200433 665.4481102010883 L 308.27986038010005 622.1984163494228"/><path d="M 406.94361170373827 662.196713266137 L 323.0528961739643 598.687264569517"/><path d="M 410.34248287337635 659.6374707655274 L 342.687264569517 579.0528961739643"/><path d="M 414.2256222780229 657.8987138047062 L 366.19841634942276 564.2798603801"/><path d="M 418.39831309335096 657.0676309181057 L 392.407404189417 555.1089388894538"/><path d="M 422.6513191782405 657.1858960719599 L 420 552"/><path d="M 426.77137704858825 658.2475789576224 L 447.59259581058285 555.1089388894538"/><path d="M 430.5518897989117 660.1994423620043 L 473.8015836505772 564.2798603801"/><path d="M 433.80328673386305 662.9436117037383 L 497.3127354304829 579.0528961739643"/><path d="M 436.3625292344726 666.3424828733763 L 516.9471038260357 598.6872645695171"/><path d="M 438.1012861952938 670.2256222780229 L 531.7201396199 622.1984163494228"/><path d="M 438.93236908189436 674.398313093351 L 540.8910611105462 648.407404189417"/></g><circle cx="420" cy="676" r="117" fill="none" stroke="#a1b7aa" stroke-width="1"/><circle cx="420" cy="676" r="14" fill="#d5e4d9" stroke="#284655" stroke-width="4"/><circle cx="420" cy="676" r="5" fill="#284655"/><path d="M 313 608 A 127 127 0 0 1 448 552" fill="none" stroke="#61727a" stroke-width="3" stroke-linecap="round"/></g><g><circle cx="854" cy="676" r="136" fill="#d3e9df" fill-opacity=".23" stroke="#203c4a" stroke-width="15"/><circle cx="854" cy="676" r="126" fill="none" stroke="#fff7dc" stroke-width="5"/><g fill="none" stroke="#6a9294" stroke-width="1.6"><path d="M 872.8141039280401 678.6513191782404 L 978 676"/><path d="M 871.7524210423776 682.7713770485883 L 974.8910611105462 703.592595810583"/><path d="M 869.8005576379957 686.5518897989117 L 965.7201396199 729.8015836505772"/><path d="M 867.0563882962617 689.803286733863 L 950.9471038260357 753.3127354304829"/><path d="M 863.6575171266237 692.3625292344726 L 931.3127354304829 772.9471038260357"/><path d="M 859.7743777219771 694.1012861952938 L 907.8015836505772 787.7201396199"/><path d="M 855.601686906649 694.9323690818943 L 881.592595810583 796.8910611105462"/><path d="M 851.3486808217596 694.8141039280401 L 854 800"/><path d="M 847.2286229514117 693.7524210423776 L 826.407404189417 796.8910611105462"/><path d="M 843.4481102010883 691.8005576379957 L 800.1984163494228 787.7201396199"/><path d="M 840.196713266137 689.0563882962617 L 776.6872645695171 772.9471038260357"/><path d="M 837.6374707655274 685.6575171266237 L 757.0528961739643 753.312735430483"/><path d="M 835.8987138047062 681.7743777219771 L 742.2798603801 729.8015836505772"/><path d="M 835.0676309181057 677.601686906649 L 733.1089388894538 703.5925958105829"/><path d="M 835.1858960719599 673.3486808217596 L 730 676"/><path d="M 836.2475789576224 669.2286229514117 L 733.1089388894538 648.4074041894171"/><path d="M 838.1994423620043 665.4481102010883 L 742.2798603801 622.1984163494228"/><path d="M 840.9436117037383 662.196713266137 L 757.0528961739643 598.687264569517"/><path d="M 844.3424828733763 659.6374707655274 L 776.6872645695171 579.0528961739643"/><path d="M 848.2256222780229 657.8987138047062 L 800.1984163494228 564.2798603801"/><path d="M 852.398313093351 657.0676309181057 L 826.407404189417 555.1089388894538"/><path d="M 856.6513191782404 657.1858960719599 L 854 552"/><path d="M 860.7713770485883 658.2475789576224 L 881.5925958105829 555.1089388894538"/><path d="M 864.5518897989117 660.1994423620043 L 907.8015836505772 564.2798603801"/><path d="M 867.803286733863 662.9436117037383 L 931.3127354304829 579.0528961739643"/><path d="M 870.3625292344726 666.3424828733763 L 950.9471038260357 598.6872645695171"/><path d="M 872.1012861952938 670.2256222780229 L 965.7201396199 622.1984163494228"/><path d="M 872.9323690818943 674.398313093351 L 974.8910611105462 648.407404189417"/></g><circle cx="854" cy="676" r="117" fill="none" stroke="#a1b7aa" stroke-width="1"/><circle cx="854" cy="676" r="14" fill="#d5e4d9" stroke="#284655" stroke-width="4"/><circle cx="854" cy="676" r="5" fill="#284655"/><path d="M 747 608 A 127 127 0 0 1 882 552" fill="none" stroke="#61727a" stroke-width="3" stroke-linecap="round"/></g>
+<!-- Far leg: knee, ankle and a webbed foot seated on the raised pedal -->
+<g stroke="#604b3a" stroke-width="3.5" stroke-linejoin="round">
+<path d="M577 423c14-2 25 13 35 27l39 44c5 7 5 14 1 23l-27 67-13-5 20-72-51-44Z" fill="#e8a052"/>
+<path d="M616 576c9-1 14 8 16 13l29 6 15 9-23 2-17-3-15 2-12-7Z" fill="#efaa53"/>
+<path d="M630 590l15 11m-24-6 9 8" fill="none" stroke="#c47c3e" stroke-width="2"/>
+</g>
+<path d="M628 610h39" fill="none" stroke="#27434e" stroke-width="9" stroke-linecap="round"/>
+<path d="M646 606l-46 60" fill="none" stroke="#6c8990" stroke-width="10"/>
+<!-- Chain loops around rear sprocket and bottom bracket -->
+<path d="M420 658l179-20a28 28 0 0 1 4 56l-183-1a17 17 0 0 1 0-35Z" fill="none" stroke="#48616a" stroke-width="6"/>
+<path d="M420 658l179-20a28 28 0 0 1 4 56l-183-1a17 17 0 0 1 0-35Z" fill="none" stroke="#b4bfae" stroke-width="2" stroke-dasharray="2 5"/>
+<!-- The two frame triangles share one seat tube and one bottom bracket -->
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M420 676L572 494 600 666 420 676M572 494L777 482 795 553 600 666" stroke="#264754" stroke-width="16"/>
+<path d="M420 676L572 494 600 666 420 676M572 494L777 482 795 553 600 666" stroke="#eb7658" stroke-width="10"/>
+<path d="M579 501l187-11m-168 158-22-132m-141 150 130-156" stroke="#ffb284" stroke-width="2.5"/>
+<path d="M786 519l68 157" stroke="#294958" stroke-width="18"/>
+<path d="M786 519l68 157" stroke="#ee8b64" stroke-width="11"/>
+<path d="M793 551l60 115" stroke="#ffc08d" stroke-width="2"/>
+<path d="M777 480l-11-47 28-23 43 2" stroke="#294958" stroke-width="12"/>
+<path d="M777 480l-11-47 28-23 43 2" stroke="#d9e4d5" stroke-width="6"/>
+<path d="M819 410l35 4c19 2 28 17 17 28l-15 5" stroke="#294958" stroke-width="10"/>
+<path d="M825 411l26 3" stroke="#d69a60" stroke-width="12"/>
+<path d="M858 445c-19 17-20 45-56 79" stroke="#546d73" stroke-width="2.5"/>
+<path d="M572 494l-6-30" stroke="#294958" stroke-width="11"/>
+</g>
+<path d="M527 461c13-7 34-4 48-1l26-3c9 0 11 10 2 14l-45 3-29-3c-7-1-9-6-2-10Z" fill="#294450" stroke="#294450" stroke-width="4"/>
+<path d="M533 461l28 4 33-3" fill="none" stroke="#6d8384" stroke-width="3" stroke-linecap="round"/>
+<circle cx="600" cy="666" r="29" fill="#e4e5cd" stroke="#294958" stroke-width="5"/>
+<circle cx="600" cy="666" r="20" fill="#758f91"/>
+<path d="M600 666l-46 60" stroke="#294958" stroke-width="12" stroke-linecap="round"/>
+<path d="M600 666l-46 60" stroke="#c9d8cf" stroke-width="6" stroke-linecap="round"/>
+<circle cx="600" cy="666" r="6" fill="#e7e9d3"/>
+<path d="M535 729h41" stroke="#294450" stroke-width="10" stroke-linecap="round"/>
+<path d="M539 729h29" stroke="#92a6a0" stroke-width="2"/>
+<circle cx="854" cy="676" r="7" fill="#d9e3cd" stroke="#294958" stroke-width="3"/>
+<!-- Near leg, bent at the knee, with the heel above the low pedal -->
+<path d="M531 432c14-1 25 9 22 24l-18 75c-2 10 3 17 5 27l6 141-14 3-15-145c-3-12-8-20-5-34Z" fill="#f7b45b" stroke="#604b3a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M526 548l11 145" fill="none" stroke="#ffe09a" stroke-width="4" stroke-linecap="round"/>
+<path d="M533 692c9 0 12 9 17 12l29 11 10 7-19 2-14-4-10 4-18-5c-6-4-5-11-1-18Z" fill="#f5af54" stroke="#604b3a" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M548 706l15 13m-27-12 12 12m10-10 20 10" fill="none" stroke="#c7813e" stroke-width="2" stroke-linecap="round"/>
+<!-- Full pelican silhouette: tail, belly, long neck and crown -->
+<path d="M420 339l-80-22 35 43-29-1 66 44c19 39 58 61 110 61 68 3 125-27 146-76 14-31 7-66 22-96 8-16 29-29 42-46 15-19 14-47-3-61-22-19-53-11-69 9-16 19-19 44-14 64-19 22-27 47-42 61-20-11-48-20-76-21-43-3-79 13-108 41Z" fill="#fffcee" stroke="#294450" stroke-width="4.5" stroke-linejoin="round"/>
+<!-- Cool reflected light under the bird, with warm lit upper edges -->
+<path d="M370 353l65 24c22 44 64 64 111 59 69-6 92-41 103-82 7-27 5-52 18-72 8-14 18-20 25-26-14 27-15 46-17 73-2 58-18 101-68 122-30 14-65 17-94 11-45-5-77-26-99-59Z" fill="#d1dfd8"/>
+<path d="M651 260c-4-18 1-42 15-57 10-11 22-15 35-13" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+<path d="M356 330l53 28m-45 8 45 13" fill="none" stroke="#839fa1" stroke-width="3" stroke-linecap="round"/>
+<!-- Folded wing, layered flight feathers -->
+<path d="M600 359c-39-42-94-46-130-19-26 20-33 49-26 72 41 15 104 5 153-27 13-8 15-16 3-26Z" fill="url(#wing)" stroke="#718d91" stroke-width="3"/>
+<path d="M472 356c18-14 43-15 63-10m-76 32c34 12 78 5 114-15m-119 29c39 11 89 0 129-21m-123 35c40 9 85-4 122-22" fill="none" stroke="#9bb1ae" stroke-width="3" stroke-linecap="round"/>
+<path d="M480 340c30-11 63-6 83 7" fill="none" stroke="#fffef4" stroke-width="8" stroke-linecap="round"/>
+<!-- A small forward wing rests on the handlebar -->
+<path d="M631 357c23 7 35 26 51 37 30 16 70 16 99 11l44-5c9 0 12 7 4 12-8 7-21 12-36 13-42 6-81 3-115-10-27-10-45-28-57-46" fill="#f7f7e7" stroke="#294450" stroke-width="4" stroke-linecap="round"/>
+<path d="M649 383c29 32 85 37 136 29m5-4 27-2" fill="none" stroke="#aec3bc" stroke-width="3" stroke-linecap="round"/>
+<!-- Bill and elastic throat pouch, unmistakably a pelican -->
+<path d="M716 239l247 18c-25 25-77 63-125 80-35 12-62 2-86-20-23-21-37-44-42-59Z" fill="url(#pouch)" stroke="#705a42" stroke-width="4" stroke-linejoin="round"/>
+<path d="M735 257c18 31 39 58 71 67 36 11 96-28 135-56" fill="none" stroke="#ffd37d" stroke-width="5" stroke-linecap="round"/>
+<path d="M757 271c15 24 31 42 46 47m-23-45c14 19 25 31 37 37m-10-37 28 27" fill="none" stroke="#db934e" stroke-width="2" stroke-linecap="round"/>
+<path d="M728 222c53 4 191 17 240 29 9 2 15 6 16 11l-20 6-237-23c-10-3-10-17 1-23Z" fill="#f8bf51" stroke="#705a42" stroke-width="4" stroke-linejoin="round"/>
+<path d="M737 229l212 25" stroke="#ffe49a" stroke-width="5" stroke-linecap="round"/>
+<path d="M733 244l226 17" stroke="#b98338" stroke-width="2"/>
+<path d="M970 255l14 7-16 6" fill="#e09b3c"/>
+<!-- Bright eye and short crest, kept clear of the bill -->
+<path d="M704 195c11-7 22-4 29 5" fill="none" stroke="#d6bb72" stroke-width="5" stroke-linecap="round"/>
+<circle cx="717" cy="210" r="10" fill="#e5b449"/>
+<circle cx="718" cy="210" r="6.5" fill="#213e4b"/>
+<circle cx="720" cy="207" r="2.2" fill="#ffffff"/>
+<path d="M664 184l-3-12 14 6 3-13 12 10" fill="#fffcee" stroke="#294450" stroke-width="3" stroke-linejoin="round"/>
+<!-- Small foreground shell and sunlit paving chips -->
+<path d="M106 775c-3-17 10-30 23-25 11 4 15 17 7 29Z" fill="#fff1cd" stroke="#ceaa80" stroke-width="2"/>
+<path d="M117 756l6 18m7-17-2 18" stroke="#d9b88e" stroke-width="2"/>
+<g fill="#dabb92"><ellipse cx="1001" cy="736" rx="4" ry="2"/><ellipse cx="1031" cy="745" rx="7" ry="2"/><ellipse cx="203" cy="843" rx="7" ry="2"/><ellipse cx="223" cy="831" rx="3" ry="2"/></g>
+</svg>

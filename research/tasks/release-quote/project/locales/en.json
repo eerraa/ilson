@@ -1,0 +1,16 @@
+{
+  "title": "Quotation",
+  "dear": "",
+  "item": "Item",
+  "price": "Unit price",
+  "count": "Qty",
+  "amount": "Amount",
+  "taxFree": "tax-free",
+  "goods": "Goods",
+  "goodsShort": "Goods",
+  "shipping": "Shipping",
+  "vat": "VAT",
+  "total": "Total",
+  "won": " KRW",
+  "memo": "Note"
+}

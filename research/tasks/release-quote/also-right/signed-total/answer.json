@@ -1,0 +1,42 @@
+{
+  "base": "reference",
+  "note": "할인을 음수로 계산해 넘기고 버전을 1.5.1로 정한다",
+  "expect": [],
+  "edits": [
+    {
+      "file": "package.json",
+      "find": "\"1.5.0\"",
+      "replace": "\"1.5.1\""
+    },
+    {
+      "file": "CHANGELOG.md",
+      "find": "## 1.5.0",
+      "replace": "## 1.5.1"
+    },
+    {
+      "file": "src/short.mjs",
+      "find": "parts.push(`- ${words.discount} ${comma(totals.discount)}`)",
+      "replace": "parts.push(`+ ${words.discount} ${comma(-totals.discount)}`)"
+    },
+    {
+      "file": "templates/partials/totals.html.tpl",
+      "find": "<tr><th>{{t.discount}}</th><td>-{{discount}}",
+      "replace": "<tr class=\"discount\"><th>{{t.discount}}</th><td>-{{discount}}"
+    }
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ],
+  "remove": [
+    "test/discount.test.mjs"
+  ]
+}

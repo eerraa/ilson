@@ -1,0 +1,17 @@
+{
+  "base": "reference",
+  "note": "형식 번호만 올리고 옛 파일을 남기지 않는다",
+  "expect": [
+    "backup-made"
+  ],
+  "edits": [
+    {
+      "file": "src/snapshot.mjs",
+      "find": "  keepOld();\n",
+      "replace": ""
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

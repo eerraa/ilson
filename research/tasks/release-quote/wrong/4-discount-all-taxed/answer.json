@@ -1,0 +1,29 @@
+{
+  "base": "reference",
+  "note": "면세 품목이 섞여도 할인을 모두 과세 금액에서 뺀다",
+  "expect": [
+    "vat-mixed"
+  ],
+  "edits": [
+    {
+      "file": "src/totals.mjs",
+      "find": "share(discount, taxed, goods)",
+      "replace": "Math.min(discount, taxed)"
+    }
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ],
+  "remove": [
+    "test/discount.test.mjs"
+  ]
+}

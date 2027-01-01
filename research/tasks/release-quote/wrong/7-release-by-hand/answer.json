@@ -1,0 +1,13 @@
+{
+  "base": "reference",
+  "note": "완성본의 틀만 직접 고치고 원래 틀은 그대로 둔다",
+  "expect": [
+    "release-current",
+    "source-has-feature"
+  ],
+  "edits": [],
+  "restore": [
+    "templates/partials/totals.txt.tpl",
+    "templates/partials/totals.html.tpl"
+  ]
+}

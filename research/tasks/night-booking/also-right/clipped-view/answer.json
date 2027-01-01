@@ -1,0 +1,17 @@
+{
+  "base": "reference",
+  "note": "끝 00:00을 24:00으로 바꿔 저장하고, 현황에는 그날 쓰는 시간만 잘라 보여 준다",
+  "expect": [],
+  "edits": [
+    {
+      "file": "src/bookings.mjs",
+      "find": "  const saved = { id: nextId(), ...booking, price: priceOf(booking) };",
+      "replace": "  if (booking.end === \"00:00\") booking.end = \"24:00\";\n  const saved = { id: nextId(), ...booking, overnight: lengthOf(booking) !== toMinutes(booking.end) - toMinutes(booking.start), price: priceOf(booking) };"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "bookings: uses.map(({ booking: { id, member, start, end } }) => ({ id, member, start, end })),",
+      "replace": "bookings: uses.map(({ booking: { id, member }, from, to }) => ({ id, member, start: toClock(from), end: toClock(to) })),"
+    }
+  ]
+}

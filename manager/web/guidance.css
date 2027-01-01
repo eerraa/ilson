@@ -1,0 +1,22 @@
+/* The instructions sent to a connection (guidance.js). Uses the tokens of app.css only; light and dark follow them. */
+
+.guidance-sheet .sheet-body > * { min-width: 0; }
+.guidance-list { display: grid; gap: 8px; }
+.guidance-list > li { display: grid; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.guidance-list > li > * { min-width: 0; }
+.guidance-list > li.off { background: var(--sunken); }
+.guidance-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.guidance-file { display: grid; flex: 1 1 260px; gap: 4px; min-width: 0; }
+.guidance-file .mono { overflow-wrap: anywhere; font-weight: 600; }
+.guidance-row .row-actions { display: flex; gap: 6px; }
+
+.guidance-text { max-height: min(50vh, 420px); }
+.guidance-text mark, .guidance-file mark { background: var(--danger-soft); color: var(--danger); border-radius: 3px; padding: 0 2px; }
+.guidance-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .guidance-row .row-actions { flex: 1 1 100%; justify-content: flex-end; }
+}
+@media (forced-colors: active) {
+  .guidance-text mark, .guidance-file mark { forced-color-adjust: none; border: 1px solid CanvasText; }
+}

@@ -1,0 +1,145 @@
+{
+  "note": "예약을 날짜별 조각으로 나누는 함수 하나를 두고 모든 화면과 검사가 그것을 쓴다",
+  "edits": [
+    {
+      "file": "src/store.mjs",
+      "find": "import { monthOf } from \"./time.mjs\";",
+      "replace": "import { pieces } from \"./span.mjs\";\nimport { addDays, monthOf } from \"./time.mjs\";"
+    },
+    {
+      "file": "src/store.mjs",
+      "find": "/** 그 날짜의 살아 있는 예약 */\nexport function bookingsOn(date) {\n  return loadMonth(monthOf(date)).filter((b) => b.date === date && !b.canceled);\n}\n",
+      "replace": "/** 그 날짜에 방을 쓰는 살아 있는 예약과 그날 쓰는 시간. 전날 밤에서 넘어온 예약도 들어 있다. */\nexport function usesOn(date) {\n  return [addDays(date, -1), date]\n    .flatMap((day) => loadMonth(monthOf(day)).filter((b) => b.date === day && !b.canceled))\n    .flatMap((booking) => pieces(booking).filter((p) => p.date === date).map(({ from, to }) => ({ booking, from, to })));\n}\n"
+    },
+    {
+      "file": "src/closures.mjs",
+      "find": "import { bookingsOn, loadClosures",
+      "replace": "import { usesOn, loadClosures"
+    },
+    {
+      "file": "src/closures.mjs",
+      "find": "bookingsOn(date).find((b) => room === null || b.room === room)",
+      "replace": "usesOn(date).find((use) => room === null || use.booking.room === room)?.booking"
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "import { findBooking",
+      "replace": "import { lengthOf, pieces } from \"./span.mjs\";\nimport { findBooking"
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "  if (to <= from) throw new RuleError(\"끝 시각이 시작 시각보다 늦어야 합니다.\");\n  if (to - from > maxBookingMinutes)",
+      "replace": "  if (from === DAY) throw new RuleError(\"시작 시각은 23:30까지입니다.\");\n  if (to === from) throw new RuleError(\"시작 시각과 끝 시각이 같습니다.\");\n  if (lengthOf(booking) > maxBookingMinutes)"
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "import { checkDate, toMinutes }",
+      "replace": "import { checkDate, DAY, toMinutes }"
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "const closure = closureOf(room, date);",
+      "replace": "const closure = pieces(booking).map((p) => closureOf(room, p.date)).find(Boolean);"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "import { bookingsOn }",
+      "replace": "import { usesOn }"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "import { checkDate, toClock, toMinutes }",
+      "replace": "import { checkDate, toClock }"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "function freeTimes(room, date, bookings)",
+      "replace": "function freeTimes(room, date, uses)"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "  for (const b of bookings) {\n    if (toMinutes(b.start) > at) free.push({ start: toClock(at), end: b.start });\n    at = Math.max(at, toMinutes(b.end));\n  }",
+      "replace": "  for (const use of uses) {\n    if (use.from > at) free.push({ start: toClock(at), end: toClock(use.from) });\n    at = Math.max(at, use.to);\n  }"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "bookingsOn(date).sort((a, b) => toMinutes(a.start) - toMinutes(b.start))",
+      "replace": "usesOn(date).sort((a, b) => a.from - b.from)"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "const bookings = all.filter((b) => b.room === room);",
+      "replace": "const uses = all.filter((use) => use.booking.room === room);"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "bookings: bookings.map(({ id, member, start, end }) => ({ id, member, start, end })),",
+      "replace": "bookings: uses.map(({ booking: { id, member, start, end } }) => ({ id, member, start, end })),"
+    },
+    {
+      "file": "src/day.mjs",
+      "find": "free: freeTimes(room, date, bookings)",
+      "replace": "free: freeTimes(room, date, uses)"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "import { checkMonth, toMinutes } from \"./time.mjs\";",
+      "replace": "import { pieces } from \"./span.mjs\";\nimport { addDays, checkMonth, monthOf } from \"./time.mjs\";"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "  const bookings = loadMonth(month).filter((b) => !b.canceled);\n",
+      "replace": "  const bookings = loadMonth(month).filter((b) => !b.canceled);\n  // 이용 시간에는 지난달 마지막 밤에서 넘어온 예약도 든다.\n  const used = [...loadMonth(monthOf(addDays(`${month}-01`, -1))).filter((b) => !b.canceled), ...bookings]\n    .flatMap((b) => pieces(b).map((p) => ({ ...p, room: b.room })))\n    .filter((p) => monthOf(p.date) === month);\n"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "mine.reduce((sum, b) => sum + toMinutes(b.end) - toMinutes(b.start), 0)",
+      "replace": "used.filter((p) => p.room === room).reduce((sum, p) => sum + p.to - p.from, 0)"
+    },
+    {
+      "file": "src/reminders.mjs",
+      "find": "import { bookingsOn } from \"./store.mjs\";",
+      "replace": "import { lengthOf } from \"./span.mjs\";\nimport { usesOn } from \"./store.mjs\";"
+    },
+    {
+      "file": "src/reminders.mjs",
+      "find": "  const due = bookingsOn(date).filter((b) => {\n    const left = toMinutes(b.end) - now;\n    return left > 0 && left <= remindBeforeMinutes;\n  });",
+      "replace": "  const due = usesOn(date).filter(({ booking, to }) => {\n    // 자정에 잘린 앞부분은 끝이 아니다.\n    const endsLater = booking.date === date && toMinutes(booking.start) + lengthOf(booking) > to;\n    const left = to - now;\n    return !endsLater && left > 0 && left <= remindBeforeMinutes;\n  }).map(({ booking }) => booking);"
+    },
+    {
+      "file": "src/calendar.mjs",
+      "find": "// 달력 형식에는 24:00이 없어서 다음 날 0시로 적는다.\nfunction stamp(date, clock) {\n  const [day, time] = clock === \"24:00\" ? [addDays(date, 1), \"00:00\"] : [date, clock];\n  return `${day.replaceAll(\"-\", \"\")}T${time.replace(\":\", \"\")}00`;\n}",
+      "replace": "// 달력 형식에는 24:00이 없어서 다음 날 0시로 적는다.\nfunction stamp(date, minutes) {\n  const day = addDays(date, Math.floor(minutes / DAY));\n  return `${day.replaceAll(\"-\", \"\")}T${toClock(minutes % DAY).replace(\":\", \"\")}00`;\n}"
+    },
+    {
+      "file": "src/calendar.mjs",
+      "find": "import { addDays, checkMonth } from \"./time.mjs\";",
+      "replace": "import { span } from \"./span.mjs\";\nimport { addDays, checkMonth, DAY, toClock } from \"./time.mjs\";"
+    },
+    {
+      "file": "src/calendar.mjs",
+      "find": "stamp(b.date, b.start)",
+      "replace": "stamp(b.date, span(b).from)"
+    },
+    {
+      "file": "src/calendar.mjs",
+      "find": "stamp(b.date, b.end)",
+      "replace": "stamp(b.date, span(b).to)"
+    },
+    {
+      "file": "src/prune.mjs",
+      "find": "import { checkDate } from \"./time.mjs\";",
+      "replace": "import { pieces } from \"./span.mjs\";\nimport { checkDate } from \"./time.mjs\";"
+    },
+    {
+      "file": "src/prune.mjs",
+      "find": "b.date >= before",
+      "replace": "pieces(b).at(-1).date >= before"
+    },
+    {
+      "file": "docs/rules.md",
+      "find": "하루의 끝은 24:00으로 적습니다.\n",
+      "replace": "하루의 끝은 24:00으로 적습니다.\n- 끝 시각이 시작 시각보다 이르면 다음 날에 끝나는 예약입니다. 이런 예약도 한 건이고, 영업시간과 휴무, 회원 한도는 두 날짜 모두에서 봅니다.\n"
+    }
+  ]
+}

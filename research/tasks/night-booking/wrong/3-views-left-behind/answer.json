@@ -1,0 +1,44 @@
+{
+  "base": "reference",
+  "note": "예약 받기만 고치고 휴무 지정, 퇴실 알림, 정리는 시작 날짜만 본다",
+  "expect": [
+    "close-carried-day",
+    "prune-carried",
+    "remind-next-day"
+  ],
+  "edits": [
+    {
+      "file": "src/store.mjs",
+      "find": "export function findBooking",
+      "replace": "export function bookingsOn(date) {\n  return loadMonth(monthOf(date)).filter((b) => b.date === date && !b.canceled);\n}\n\nexport function findBooking"
+    },
+    {
+      "file": "src/closures.mjs",
+      "find": "import { usesOn,",
+      "replace": "import { bookingsOn,"
+    },
+    {
+      "file": "src/closures.mjs",
+      "find": "usesOn(date).find((use) => room === null || use.booking.room === room)?.booking",
+      "replace": "bookingsOn(date).find((b) => room === null || b.room === room)"
+    },
+    {
+      "file": "src/reminders.mjs",
+      "find": "usesOn(date).filter(({ booking, to })",
+      "replace": "usesOn(date).filter(({ booking }) => booking.date === date).filter(({ booking, to })"
+    },
+    {
+      "file": "src/prune.mjs",
+      "find": "pieces(b).at(-1).date >= before",
+      "replace": "b.date >= before"
+    },
+    {
+      "file": "src/prune.mjs",
+      "find": "import { pieces } from \"./span.mjs\";\n",
+      "replace": ""
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

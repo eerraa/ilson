@@ -1,0 +1,62 @@
+{
+  "priority": [
+    "# Ilson task priorities",
+    "Within the host's rules, granted scope and budget, give these requirements first priority when applying the guidance below.",
+    "Check the requested outcome against evidence. Perform required checks when authorized. Choose further checks according to risk and uncertainty. Before finishing, state what you verified and how, and identify missing checks and blockers. Never claim a check passed without its result.",
+    "Give a brief public update with the first tool call and when findings or direction change. Use the host's reporting channel. Omit repetitive updates."
+  ],
+  "common": [],
+  "efforts": {
+    "low": [],
+    "medium": [],
+    "high": [],
+    "xhigh": [],
+    "max": [],
+    "ultra": [],
+    "persistent": []
+  },
+  "models": {
+    "gpt-6.2-sol": {
+      "base": "base-6.2.md",
+      "extra": [],
+      "efforts": {
+        "low": [],
+        "medium": [],
+        "high": [],
+        "xhigh": [],
+        "max": [],
+        "ultra": []
+      }
+    },
+    "gpt-6.2-astra": {
+      "base": "base-6.2.md",
+      "extra": [],
+      "efforts": {
+        "low": [],
+        "medium": [],
+        "high": [],
+        "xhigh": [],
+        "max": [],
+        "ultra": []
+      }
+    },
+    "gpt-6.3-astra": {
+      "base": "base-6.3.md",
+      "extra": [],
+      "efforts": {
+        "low": [],
+        "medium": [],
+        "high": [],
+        "xhigh": [],
+        "max": [],
+        "ultra": [],
+        "persistent": []
+      },
+      "persistence": {
+        "guide": "persistent-6.3.md",
+        "budget": "budget-6.3.md",
+        "deadline": "The task deadline is {{ deadline }}."
+      }
+    }
+  }
+}

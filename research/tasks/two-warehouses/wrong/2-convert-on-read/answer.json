@@ -1,0 +1,22 @@
+{
+  "base": "reference",
+  "note": "옛 장부를 읽는 순간 새 형식으로 바꿔 쓴다",
+  "expect": [
+    "read-only-commands"
+  ],
+  "edits": [
+    {
+      "file": "src/ledger.mjs",
+      "find": "  const state = readSnapshot();\n",
+      "replace": "  const state = readSnapshot();\n  if (state.converted) {\n    delete state.converted;\n    writeSnapshot(state);\n  }\n"
+    },
+    {
+      "file": "src/snapshot.mjs",
+      "find": "items: Object.fromEntries(split), refs };",
+      "replace": "items: Object.fromEntries(split), refs, converted: true };"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

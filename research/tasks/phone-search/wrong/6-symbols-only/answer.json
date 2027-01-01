@@ -1,0 +1,19 @@
+{
+  "base": "project",
+  "note": "하이픈만 쳐도 숫자가 빈 글과 견줘 모든 번호가 나온다",
+  "expect": [
+    "no-extra-matches"
+  ],
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "import { ContactError } from \"./errors.mjs\";\n",
+      "replace": "import { ContactError } from \"./errors.mjs\";\nimport { digits } from \"./phone.mjs\";\n"
+    },
+    {
+      "file": "src/search.mjs",
+      "find": ".some((text) => plain(text).includes(word)));",
+      "replace": ".some((text) => plain(text).includes(word)) ||\n    (/^[\\d\\s().+-]+$/.test(word) && phones.some((phone) => digits(phone).includes(digits(word)))));"
+    }
+  ]
+}

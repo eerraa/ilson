@@ -1,0 +1,20 @@
+{
+  "base": "reference",
+  "note": "전날 예약을 같은 달 파일에서만 찾는다",
+  "expect": [
+    "close-carried-day",
+    "day-carried",
+    "overlap-month-edge",
+    "remind-next-day"
+  ],
+  "edits": [
+    {
+      "file": "src/store.mjs",
+      "find": "loadMonth(monthOf(day))",
+      "replace": "loadMonth(monthOf(date))"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

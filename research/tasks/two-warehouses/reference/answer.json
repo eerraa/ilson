@@ -1,0 +1,135 @@
+{
+  "note": "옮기기를 일지 한 줄로 적고, 옛 장부와 옛 줄은 읽을 때 본점으로 본다",
+  "edits": [
+    {
+      "file": "src/undo.mjs",
+      "find": "import { load } from \"./ledger.mjs\";",
+      "replace": "import { load, movesOf } from \"./ledger.mjs\";"
+    },
+    {
+      "file": "src/undo.mjs",
+      "find": "\"count\"]",
+      "replace": "\"count\", \"transfer\"]"
+    },
+    {
+      "file": "src/undo.mjs",
+      "find": "() => -entry.delta",
+      "replace": "() => movesOf(entry).map(({ place, delta }) => ({ place, delta: -delta }))"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "import { messages }",
+      "replace": "import { movesOf } from \"./ledger.mjs\";\nimport { messages }"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "    if (entry.type === \"item\" || !entry.at.startsWith(month)) continue;\n    if (!rows",
+      "replace": "    const kind = entry.of ?? entry.type;\n    // 창고 사이에 옮긴 것은 밖에서 들어오거나 나간 것이 아니다.\n    if ([\"item\", \"warehouse\", \"transfer\"].includes(kind) || !entry.at.startsWith(month)) continue;\n    if (!rows"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "    const kind = entry.of ?? entry.type;\n    if (kind === \"receive\") row.in += entry.delta;\n    else if (kind === \"ship\") row.out -= entry.delta;\n    else row.adjust += entry.delta;",
+      "replace": "    const [{ delta }] = movesOf(entry);\n    if (kind === \"receive\") row.in += delta;\n    else if (kind === \"ship\") row.out -= delta;\n    else row.adjust += delta;"
+    },
+    {
+      "file": "src/views.mjs",
+      "find": "import { load } from",
+      "replace": "import { load, movesOf, totalOf } from"
+    },
+    {
+      "file": "src/views.mjs",
+      "find": "const row = (sku, { name, min, qty }) => ({ sku, name, min, qty });",
+      "replace": "const row = (sku, item) => ({ sku, name: item.name, min: item.min, qty: totalOf(item) });"
+    },
+    {
+      "file": "src/views.mjs",
+      "find": "return { ...row(sku, item), history: history.map(({ at, type, ref, delta }) => ({ at, type, ref, delta })) };",
+      "replace": "return {\n    ...row(sku, item),\n    places: item.places,\n    history: history.map((entry) => ({ at: entry.at, type: entry.type, ref: entry.ref, moves: movesOf(entry) })),\n  };"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "import { change } from",
+      "replace": "import { change, transfer } from"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "import { report }",
+      "replace": "import { savePlace } from \"./places.mjs\";\nimport { report }"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "run: ([sku, qty], { ref }) => change(type, sku, qty, ref),",
+      "replace": "run: ([sku, qty], { ref, at }) => change(type, sku, qty, ref, at),"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "  undo: {",
+      "replace": "  warehouse: { run: ([name]) => savePlace(name), print: ({ name }) => messages.placeSaved(name) },\n  transfer: { run: ([sku, qty], options) => transfer(sku, qty, options), print: messages.changed },\n  undo: {"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "print: ({ history, ...item }) => messages.itemLine(item) + history",
+      "replace": "print: ({ history, places, ...item }) => messages.itemLine(item) + messages.placesLine(places) + history"
+    },
+    {
+      "file": "src/cli.mjs",
+      "find": "    options: { json: { type: \"boolean\" }, ref: { type: \"string\" }, min: { type: \"string\" } },",
+      "replace": "    options: {\n      json: { type: \"boolean\" },\n      ...Object.fromEntries([\"ref\", \"min\", \"at\", \"from\", \"to\"].map((name) => [name, { type: \"string\" }])),\n    },"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "  count <상품> <수량> --ref <번호>    직접 센 수량으로 맞춥니다.\n",
+      "replace": "  count <상품> <수량> --ref <번호>    직접 센 수량으로 맞춥니다.\n  warehouse <이름>                    창고를 늘립니다.\n  transfer <상품> <수량> --from <창고> --to <창고> --ref <번호>\n                                      창고 사이에 옮깁니다.\n"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "\n조회\n",
+      "replace": "\n  receive, ship, count에 --at <창고>를 붙일 수 있습니다. 안 붙이면 본점입니다.\n\n조회\n"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "notEnough: (sku, qty) => `${sku}의 수량이",
+      "replace": "notEnough: (sku, place, qty) => `${place}에 있는 ${sku}의 수량이"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "  newerFormat:",
+      "replace": "  unknownPlace: (name) => `없는 창고입니다: ${name}`,\n  needPlace: \"창고 이름을 적어 주세요.\",\n  samePlace: \"보내는 창고와 받는 창고가 같습니다.\",\n  placeSaved: (name) => `창고 ${name}을 쓸 수 있습니다.\\n`,\n  placesLine: (places) => Object.entries(places).map(([name, qty]) => `  ${name} ${qty}개\\n`).join(\"\"),\n  newerFormat:"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "undo: \"되돌림\" }",
+      "replace": "undo: \"되돌림\", transfer: \"이동\" }"
+    },
+    {
+      "file": "src/messages.mjs",
+      "find": "historyLine: (type, { at, ref, delta }) => `  ${at.slice(0, 10)}  ${type}  ${delta > 0 ? \"+\" : \"\"}${delta}  ${ref}\\n`,",
+      "replace": "historyLine: (type, { at, ref, moves }) =>\n    `  ${at.slice(0, 10)}  ${type}  ${moves.map(({ place, delta }) => `${place} ${delta > 0 ? \"+\" : \"\"}${delta}`).join(\", \")}  ${ref}\\n`,"
+    },
+    {
+      "file": "docs/commands.md",
+      "find": "| `undo <번호>`",
+      "replace": "| `warehouse <이름>` | 창고를 늘립니다. 본점은 처음부터 있습니다. |\n| `transfer <상품> <수량> --from <창고> --to <창고> --ref <번호>` | 창고 사이에 옮깁니다. 전체 수량은 그대로입니다. |\n| `undo <번호>`"
+    },
+    {
+      "file": "docs/commands.md",
+      "find": "`--ref`는 전표",
+      "replace": "`receive`, `ship`, `count`는 `--at <창고>`로 창고를 정합니다. 안 붙이면 본점입니다. 수량이 모자란지는 그 창고의 수량으로 봅니다.\n\n`--ref`는 전표"
+    },
+    {
+      "file": "docs/commands.md",
+      "find": "`{ sku, name, min, qty, history }`.",
+      "replace": "`{ sku, name, min, qty, places, history }`. `places`는 창고별 수량입니다."
+    },
+    {
+      "file": "docs/commands.md",
+      "find": "되돌린 일은 원래 칸에서 뺍니다.",
+      "replace": "되돌린 일은 원래 칸에서 뺍니다. 창고 사이에 옮긴 것은 세지 않습니다."
+    },
+    {
+      "file": "docs/ledger.md",
+      "find": "변경은 일지에",
+      "replace": "`stock.json`의 `format` 2부터 수량을 창고별로 적습니다. 1은 창고를 나누기 전 형식이라 모두 본점 수량으로 읽고, 다음 변경 때 옛 파일을 `stock.json.v1.bak`으로 남긴 뒤 새 형식으로 씁니다. 일지에서 창고가 없는 줄도 본점 기록입니다.\n\n변경은 일지에"
+    }
+  ]
+}

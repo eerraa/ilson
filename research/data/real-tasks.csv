@@ -1,0 +1,22 @@
+project,task,new_worker,main_correction,what_it_corrected
+ilson,Folder limits and permissions,changed,tests,Widened the regression test from 6 to 12 cases; the missing cases covered absolute paths that dropped the project instructions
+ilson,Cost of the core event queue,changed,waste,Asking for one event behind 10000 held ones read 10001 bodies; now 1
+ilson,Guides checked against the program,changed,guide,Default permissions of the command line and the manager were mixed up; several steps did not match the program
+ilson,First installation from the release ZIP,changed,behaviour,The command line accepted a public address that made the next start fail
+ilson,Tidying the source,changed,behaviour,Restored a policy state that the first worker's shared query had changed
+ilson,MCP servers and skills,changed,behaviour,Two tools or skills with colliding names hid unrelated ones
+ilson,Review of all changes,changed,behaviour,Changing the language emptied a filtered activity list
+ilson,File tools,changed,behaviour,Error hints named the wrong folder in two cases
+ilson,Speed with many calls,changed,waste,A failed check emptied a cache although nothing in it had changed
+madang,Command line,changed,behaviour,Revoking a key with one room named revoked a key of another room; wrong intervals polled without pause
+madang,Guides checked against the program,changed,guide,Following the installation example overwrote an existing file
+madang,First installation from the release ZIP,changed,behaviour,Setup overwrote the file list of another program
+madang,Windows Host,changed,behaviour,The Host waited for a finished agent; an empty result disappeared; one failing target held up the others
+madang,Lead on a Dot,changed,behaviour,Crossed events started a part twice or left the lead waiting; the end of a long question was cut off
+madang,Tidying the source,changed,behaviour,Restored the stored format of a new journal that the first worker had changed
+madang,Review of all changes,changed,behaviour,An emptied journal file was not reported as damaged
+madang,Database rows read,changed,waste,Checking whether a long task was done read all of its reports: 1119 rows; now 8
+madang,Speed of the tests,changed,tests,A faster test file failed in the default runner and missed a planted fault
+small,Fix a slug function,unchanged,,
+small,Fix number padding (first Dot),unchanged,,
+small,Fix number padding (second Dot),unchanged,,

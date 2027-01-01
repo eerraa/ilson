@@ -1,0 +1,14 @@
+{
+  "base": "reference",
+  "note": "지난달에서 넘어온 예약은 취소했어도 이용 시간에 넣는다",
+  "expect": [
+    "report-hours-split"
+  ],
+  "edits": [
+    {
+      "file": "src/report.mjs",
+      "find": "-1))).filter((b) => !b.canceled), ...bookings]",
+      "replace": "-1))), ...bookings]"
+    }
+  ]
+}

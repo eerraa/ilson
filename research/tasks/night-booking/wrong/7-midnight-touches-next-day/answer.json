@@ -1,0 +1,17 @@
+{
+  "base": "reference",
+  "note": "00:00에 끝나는 예약을 다음 날에 걸친 예약으로 다룬다",
+  "expect": [
+    "ends-at-midnight"
+  ],
+  "edits": [
+    {
+      "file": "src/span.mjs",
+      "find": "return to > DAY ?",
+      "replace": "return toMinutes(booking.end) < toMinutes(booking.start) ?"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

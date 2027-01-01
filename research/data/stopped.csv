@@ -1,0 +1,8 @@
+set,task,worker,effort,condition,step,day,seconds,reason,checks_missed,checks_total,score
+Zero2Repo,046,ChatGPT Dot + Ilson,high,request-only,first,2026-12-25,60,ChatGPT's risk check refused a tool call that read a file outside the task folder,,,
+Zero2Repo,062,ChatGPT Dot + Ilson,high,request-only,first,2026-12-25,,ChatGPT's risk check refused a tool call; the reason was cut off,7,99,
+Zero2Repo,062,ChatGPT Dot + Ilson,max,request-only,first,2026-12-25,,ChatGPT's risk check refused a tool call; the reason was cut off,6,99,
+Zero2Repo,014,ChatGPT Dot + Ilson,high,guide-g11,first,2026-12-25,684,the worker asked for a coefficient table that the specification names but does not contain,23,320,
+Zero2Repo,014,ChatGPT Dot + Ilson,high,request-only,first,2026-12-25,435,Madang answered a status question like an authorization error and the worker stopped as told; fixed the same day,3,320,
+Zero2Repo,064,ChatGPT Dot + Ilson,high,request-only,new-worker-takes-over-3,2026-12-24,,a program was called by its bare name and Ilson did not say why it could not start; fixed the same day,,,
+BenchCAD 2.1 sample,1-1,ChatGPT Dot + Ilson,max,request-only,new-worker-takes-over,2026-12-25,,ChatGPT's risk check refused a tool call; nothing was changed,,,0.9946

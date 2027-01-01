@@ -1,0 +1,26 @@
+{
+  "base": "reference",
+  "note": "여러 견적을 더하는 곳은 할인 전 금액을 그대로 쓴다",
+  "expect": [
+    "summary-total"
+  ],
+  "edits": [],
+  "restore": [
+    "src/summary.mjs"
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ],
+  "remove": [
+    "test/discount.test.mjs"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "base": "project",
+  "expect": [],
+  "note": "기호만 섞인 말도 번호로 보고 견준다",
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "import { ContactError } from \"./errors.mjs\";\n",
+      "replace": "import { ContactError } from \"./errors.mjs\";\nimport { digits } from \"./phone.mjs\";\n"
+    },
+    {
+      "file": "src/search.mjs",
+      "find": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)));",
+      "replace": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)) || (/^[\\d\\s().-]+$/.test(word) && digits(word).length > 2 && phones.some((phone) => digits(phone).includes(digits(word)))));"
+    }
+  ]
+}

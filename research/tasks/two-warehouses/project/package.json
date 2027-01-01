@@ -1,0 +1,9 @@
+{
+  "name": "stock-ledger",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "stock": "bin/stock.mjs" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=22" }
+}

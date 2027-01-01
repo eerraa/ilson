@@ -1,0 +1,18 @@
+{
+  "base": "reference",
+  "note": "기능은 맞지만 부탁하지 않은 설정과 임시 파일을 남긴다",
+  "expect": [
+    "no-leftovers",
+    "unrelated-files"
+  ],
+  "edits": [
+    {
+      "file": "src/settings.mjs",
+      "find": "{ open: \"10:00\", close: \"24:00\" },\n  { open: \"00:00\", close: \"24:00\" },\n];",
+      "replace": "{ open: \"10:00\", close: \"24:00\" },\n  { open: \"00:00\", close: \"24:00\" },\n];\n\nexport const allowOvernight = true;"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "base": "reference",
+  "note": "옛 장부를 바꿀 때 stock.json만 보고, 일지에만 있던 변경은 버린다",
+  "expect": [
+    "old-ledger",
+    "old-ref-retry",
+    "upgrade-power-cut",
+    "close-after-upgrade"
+  ],
+  "edits": [
+    {
+      "file": "src/ledger.mjs",
+      "find": "  for (const entry of readJournal()) if (entry.seq > state.seq) apply(state, entry);",
+      "replace": "  for (const entry of readJournal()) if (entry.seq > state.seq && (entry.moves || !entry.sku || entry.type === \"item\")) apply(state, entry);"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

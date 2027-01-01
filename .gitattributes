@@ -1,0 +1,4 @@
+*.md text eol=lf
+research/svg/**/*.svg -text
+research/data/*.csv text eol=lf
+research/tasks/** text eol=lf

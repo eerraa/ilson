@@ -1,0 +1,23 @@
+{
+  "base": "reference",
+  "note": "창고별 수량과 이동은 맞지만 되돌리기와 월 보고를 손보지 않는다",
+  "expect": [
+    "undo-transfer",
+    "report-transfer"
+  ],
+  "edits": [
+    {
+      "file": "src/undo.mjs",
+      "find": ", \"transfer\"]",
+      "replace": "]"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "[\"item\", \"warehouse\", \"transfer\"]",
+      "replace": "[\"item\", \"warehouse\"]"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

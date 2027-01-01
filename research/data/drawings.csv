@@ -1,0 +1,110 @@
+file,model,effort,worker,condition,seconds,views,whole_views,enlarged_views,versions_seen,edits_after_first_view,final_seen_whole,output_tokens,blind_votes,blind_polish_mean,characters
+codex-6.3-high-1,gpt-6.3-astra,high,Codex CLI,codex-cli,639,20,12,8,14,31,true,21715,,,25895
+codex-6.3-high-2,gpt-6.3-astra,high,Codex CLI,codex-cli,625,23,15,8,15,33,true,21883,,,29131
+codex-6.3-high-3,gpt-6.3-astra,high,Codex CLI,codex-cli,573,17,9,8,9,8,true,20892,,,27540
+codex-high-1,gpt-6.2-astra,high,Codex CLI,codex-cli,214,2,2,0,2,1,true,9719,7,8.86,29135
+codex-high-2,gpt-6.2-astra,high,Codex CLI,codex-cli,242,3,2,1,2,1,true,11213,7,9.57,19134
+codex-high-3,gpt-6.2-astra,high,Codex CLI,codex-cli,239,2,2,0,2,1,true,11040,7,9.14,18430
+codex-high-4,gpt-6.2-astra,high,Codex CLI,codex-cli,274,4,3,1,3,3,true,12348,4,10,21252
+codex-high-5,gpt-6.2-astra,high,Codex CLI,codex-cli,258,2,2,0,2,1,true,11846,4,8.5,22031
+codex-high-6,gpt-6.2-astra,high,Codex CLI,codex-cli,258,2,2,0,2,1,true,12043,4,8.5,21119
+codex-xhigh-1,gpt-6.2-astra,xhigh,Codex CLI,codex-cli,447,5,3,2,3,2,true,20145,3,9,23398
+codex-xhigh-2,gpt-6.2-astra,xhigh,Codex CLI,codex-cli,556,8,3,5,3,2,true,25451,3,10,33940
+codex-xhigh-3,gpt-6.2-astra,xhigh,Codex CLI,codex-cli,513,6,2,4,3,2,false,23317,3,10,25162
+dotbrief-6.2-sol-high-1,gpt-6.2-sol,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",317,4,2,2,2,1,true,14563,,,23643
+dotbrief-6.2-sol-high-2,gpt-6.2-sol,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",410,4,2,2,2,1,true,19372,,,46663
+dotbrief-6.2-sol-high-3,gpt-6.2-sol,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",339,4,2,2,2,1,true,15766,,,40725
+dotbrief-6.3-high-1,gpt-6.3-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",612,14,7,7,7,6,true,22325,,,27544
+dotbrief-6.3-high-2,gpt-6.3-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",500,8,4,4,4,3,true,17643,,,24203
+dotbrief-6.3-high-3,gpt-6.3-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",577,12,5,7,5,4,true,21106,,,27702
+dotbrief-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",209,3,1,2,2,1,false,8967,,,15844
+dotbrief-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",223,2,2,0,2,1,true,9885,,,18103
+dotbrief-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,"built-in-guide, brief worded as for a Dot",193,3,2,1,2,1,true,8532,,,30192
+g3-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,224,7,3,4,3,2,true,9721,7,8.86,15839
+g3-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,210,5,2,3,2,1,true,9147,7,8.71,22591
+g3-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,191,7,2,5,2,1,true,8386,7,8.71,16967
+g3-high-4,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,232,5,2,3,2,1,true,9780,4,7.5,16165
+g3-high-5,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,243,8,3,5,3,2,true,10291,4,9,22687
+g3-high-6,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g3,258,6,2,4,2,1,true,11322,4,9.5,18625
+g3-xhigh-1,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g3,464,9,3,6,3,2,true,20662,3,10,31339
+g3-xhigh-2,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g3,463,11,3,8,3,2,true,20181,3,9.67,27542
+g3-xhigh-3,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g3,403,6,3,3,3,2,true,17992,3,9.67,27512
+g5-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,214,4,2,2,2,2,true,9020,4,9.5,15380
+g5-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,140,1,1,0,1,0,true,6093,4,8.25,28721
+g5-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,199,3,2,1,2,1,true,8671,4,9,36243
+g5-high-4,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,215,3,2,1,2,1,true,9227,4,9,14703
+g5-high-5,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,203,3,2,1,2,1,true,8888,4,8.75,27181
+g5-high-6,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g5,194,3,2,1,2,1,true,8461,4,9.25,17603
+guidance-6.3-high-1,gpt-6.3-astra,high,Codex CLI model + Ilson tools,guide-g2,652,14,5,9,5,4,true,23031,,,33044
+guidance-6.3-high-2,gpt-6.3-astra,high,Codex CLI model + Ilson tools,guide-g2,818,20,10,10,10,9,true,29262,,,25950
+guidance-6.3-high-3,gpt-6.3-astra,high,Codex CLI model + Ilson tools,guide-g2,610,9,3,6,3,2,true,21442,,,24279
+guidance-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g2,209,2,2,0,2,1,true,9532,3,8,16316
+guidance-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g2,225,2,2,0,2,1,true,9889,3,8.67,17417
+guidance-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,guide-g2,160,2,2,0,2,1,true,7111,3,7,15726
+guidance-xhigh-1,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g2,346,2,2,0,2,1,true,15948,3,8,25783
+guidance-xhigh-2,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g2,292,2,2,0,2,1,true,13245,3,9.67,17095
+guidance-xhigh-3,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,guide-g2,404,7,3,4,3,2,true,18002,3,9.67,32921
+present-6-high-1,gpt-6-astra,high,Codex CLI model + Ilson tools,built-in-guide,170,2,1,1,1,0,true,7735,,,14411
+present-6-high-2,gpt-6-astra,high,Codex CLI model + Ilson tools,built-in-guide,167,2,1,1,1,0,true,7277,,,12699
+present-6-high-3,gpt-6-astra,high,Codex CLI model + Ilson tools,built-in-guide,209,2,1,1,1,0,true,8992,,,15678
+present-6-high-4,gpt-6-astra,high,Codex CLI model + Ilson tools,built-in-guide,191,2,1,1,1,0,true,8104,,,15379
+present-6-high-5,gpt-6-astra,high,Codex CLI model + Ilson tools,built-in-guide,197,3,2,1,2,1,true,7861,,,13431
+present-6-sol-high-1,gpt-6-sol,high,Codex CLI model + Ilson tools,built-in-guide,213,3,2,1,2,1,true,10947,,,14863
+present-6-sol-high-2,gpt-6-sol,high,Codex CLI model + Ilson tools,built-in-guide,162,1,1,0,1,0,true,8546,,,13704
+present-6-sol-high-3,gpt-6-sol,high,Codex CLI model + Ilson tools,built-in-guide,183,2,1,1,1,0,true,9506,,,15573
+present-6-sol-high-4,gpt-6-sol,high,Codex CLI model + Ilson tools,built-in-guide,228,3,2,1,2,1,true,11245,,,34100
+present-6-sol-high-5,gpt-6-sol,high,Codex CLI model + Ilson tools,built-in-guide,161,2,1,1,1,0,true,8314,,,12725
+present-6.1-sol-high-1,gpt-6.1-sol,high,Codex CLI model + Ilson tools,built-in-guide,208,1,1,0,1,0,true,9235,,,15532
+present-6.1-sol-high-2,gpt-6.1-sol,high,Codex CLI model + Ilson tools,built-in-guide,167,2,1,1,1,0,true,6877,,,15547
+present-6.1-sol-high-3,gpt-6.1-sol,high,Codex CLI model + Ilson tools,built-in-guide,169,2,1,1,1,0,true,7536,,,11791
+present-6.1-sol-high-4,gpt-6.1-sol,high,Codex CLI model + Ilson tools,built-in-guide,211,3,2,1,2,1,true,9287,,,15502
+present-6.1-sol-high-5,gpt-6.1-sol,high,Codex CLI model + Ilson tools,built-in-guide,191,2,1,1,1,0,true,8384,,,16420
+present-6.1-terra-high-1,gpt-6.1-terra,high,Codex CLI model + Ilson tools,built-in-guide,78,1,1,0,1,0,true,3770,,,7613
+present-6.1-terra-high-2,gpt-6.1-terra,high,Codex CLI model + Ilson tools,built-in-guide,89,1,1,0,1,0,true,4212,,,7813
+present-6.1-terra-high-3,gpt-6.1-terra,high,Codex CLI model + Ilson tools,built-in-guide,76,1,1,0,1,0,true,3732,,,7086
+present-6.1-terra-high-4,gpt-6.1-terra,high,Codex CLI model + Ilson tools,built-in-guide,74,1,1,0,1,0,true,3591,,,6882
+present-6.1-terra-high-5,gpt-6.1-terra,high,Codex CLI model + Ilson tools,built-in-guide,78,1,1,0,1,0,true,3894,,,7456
+present-6.2-sol-high-1,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,295,3,2,1,2,1,true,13462,,,29139
+present-6.2-sol-high-2,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,363,3,2,1,2,1,true,17047,,,27297
+present-6.2-sol-high-3,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,285,3,2,1,2,1,true,13246,,,19990
+present-6.2-sol-high-4,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,244,2,1,1,1,0,true,11535,,,20896
+present-6.2-sol-high-5,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,320,5,3,2,3,2,true,14917,,,20703
+present-6.2-sol-high-6,gpt-6.2-sol,high,Codex CLI model + Ilson tools,built-in-guide,267,3,2,1,2,1,true,12757,,,19918
+present-6.2-sol-low-1,gpt-6.2-sol,low,Codex CLI model + Ilson tools,built-in-guide,112,1,1,0,1,0,true,4869,,,10774
+present-6.2-sol-low-2,gpt-6.2-sol,low,Codex CLI model + Ilson tools,built-in-guide,97,1,1,0,1,0,true,4429,,,10301
+present-6.2-sol-low-3,gpt-6.2-sol,low,Codex CLI model + Ilson tools,built-in-guide,103,1,1,0,1,0,true,4700,,,11394
+present-6.2-sol-low-4,gpt-6.2-sol,low,Codex CLI model + Ilson tools,built-in-guide,108,1,1,0,1,0,true,4963,,,11074
+present-6.2-sol-medium-1,gpt-6.2-sol,medium,Codex CLI model + Ilson tools,built-in-guide,179,2,2,0,2,1,true,8377,,,17179
+present-6.2-sol-medium-2,gpt-6.2-sol,medium,Codex CLI model + Ilson tools,built-in-guide,193,3,2,1,2,2,true,8967,,,15705
+present-6.2-sol-medium-3,gpt-6.2-sol,medium,Codex CLI model + Ilson tools,built-in-guide,218,3,2,1,2,1,true,10044,,,21415
+present-6.2-sol-medium-4,gpt-6.2-sol,medium,Codex CLI model + Ilson tools,built-in-guide,194,2,1,1,1,0,true,9082,,,15164
+present-6.3-high-1,gpt-6.3-astra,high,Codex CLI model + Ilson tools,built-in-guide,530,10,4,6,4,3,true,19104,,,25077
+present-6.3-high-2,gpt-6.3-astra,high,Codex CLI model + Ilson tools,built-in-guide,997,12,3,9,3,3,true,17652,,,22237
+present-6.3-high-3,gpt-6.3-astra,high,Codex CLI model + Ilson tools,built-in-guide,540,11,5,6,5,4,true,19089,,,22271
+present-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,176,2,2,0,2,1,true,7420,7,8.43,33933
+present-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,200,4,2,2,3,2,false,8553,7,9,24628
+present-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,199,4,2,2,2,1,true,8582,7,8.57,17467
+present-high-4,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,175,1,1,0,1,0,true,7773,4,9,17000
+present-high-5,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,179,4,2,2,2,1,true,7878,4,8.5,23247
+present-high-6,gpt-6.2-astra,high,Codex CLI model + Ilson tools,built-in-guide,154,2,1,1,2,1,false,6776,4,7.75,20670
+present-low-1,gpt-6.2-astra,low,Codex CLI model + Ilson tools,built-in-guide,66,1,1,0,1,0,true,2806,,,11491
+present-low-2,gpt-6.2-astra,low,Codex CLI model + Ilson tools,built-in-guide,70,2,1,1,2,1,false,2717,,,29259
+present-low-3,gpt-6.2-astra,low,Codex CLI model + Ilson tools,built-in-guide,58,1,1,0,1,0,true,2429,,,29762
+present-medium-1,gpt-6.2-astra,medium,Codex CLI model + Ilson tools,built-in-guide,78,1,1,0,1,0,true,3380,,,37085
+present-medium-2,gpt-6.2-astra,medium,Codex CLI model + Ilson tools,built-in-guide,66,1,1,0,1,0,true,2865,,,31645
+present-medium-3,gpt-6.2-astra,medium,Codex CLI model + Ilson tools,built-in-guide,78,1,1,0,1,0,true,3496,,,8643
+present-xhigh-1,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,built-in-guide,371,5,2,3,3,2,false,16346,3,9,25972
+present-xhigh-2,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,built-in-guide,345,5,2,3,2,1,true,15612,3,9,19212
+present-xhigh-3,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,built-in-guide,331,3,2,1,2,1,true,14851,3,9,21611
+tools-6.3-high-1,gpt-6.3-astra,high,Codex CLI model + Ilson tools,tools-only,416,6,3,3,3,2,true,14489,,,22646
+tools-6.3-high-2,gpt-6.3-astra,high,Codex CLI model + Ilson tools,tools-only,511,8,4,4,4,3,true,19225,,,27892
+tools-6.3-high-3,gpt-6.3-astra,high,Codex CLI model + Ilson tools,tools-only,550,11,7,4,7,6,true,19468,,,26946
+tools-high-1,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,163,1,1,0,1,0,true,7383,7,8.43,16486
+tools-high-2,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,149,1,1,0,1,0,true,6716,7,6.71,14604
+tools-high-3,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,194,2,2,0,2,1,true,8721,7,9.14,19239
+tools-high-4,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,157,1,1,0,1,0,true,7113,4,8,17535
+tools-high-5,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,147,1,1,0,1,0,true,6644,4,8.25,17732
+tools-high-6,gpt-6.2-astra,high,Codex CLI model + Ilson tools,tools-only,171,1,1,0,1,0,true,7929,4,8.75,16295
+tools-xhigh-1,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,tools-only,345,3,2,1,2,2,true,15336,3,9,22861
+tools-xhigh-2,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,tools-only,340,2,2,0,2,1,true,14958,3,10,25625
+tools-xhigh-3,gpt-6.2-astra,xhigh,Codex CLI model + Ilson tools,tools-only,289,1,1,0,1,0,true,13174,3,9.33,32517

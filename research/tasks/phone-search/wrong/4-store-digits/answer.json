@@ -1,0 +1,28 @@
+{
+  "base": "project",
+  "expect": [
+    "stored-phones",
+    "phone-with-hyphen",
+    "unrelated-files",
+    "original-tests",
+    "own-tests"
+  ],
+  "note": "저장할 때와 읽을 때 번호에서 하이픈을 뺀다",
+  "edits": [
+    {
+      "file": "src/book.mjs",
+      "find": "load().contacts.sort(byName)",
+      "replace": "load().contacts.map((c) => ({ ...c, phones: c.phones.map(digits) })).sort(byName)"
+    },
+    {
+      "file": "src/book.mjs",
+      "find": "company, phones, memo }",
+      "replace": "company, phones: phones.map(digits), memo }"
+    },
+    {
+      "file": "src/book.mjs",
+      "find": "import { isPhone }",
+      "replace": "import { digits, isPhone }"
+    }
+  ]
+}

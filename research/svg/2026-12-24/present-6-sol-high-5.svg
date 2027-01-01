@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#71cde8"/><stop offset="0.66" stop-color="#c5eff0"/><stop offset="1" stop-color="#f4e9bc"/></linearGradient>
+  <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#51b8c7"/><stop offset="1" stop-color="#167e9c"/></linearGradient>
+  <linearGradient id="walk" x2="0" y2="1"><stop stop-color="#fce5aa"/><stop offset="1" stop-color="#dea86d"/></linearGradient>
+  <linearGradient id="feather" x2="0" y2="1"><stop stop-color="#fffef0"/><stop offset="0.62" stop-color="#f9f4dd"/><stop offset="1" stop-color="#d7e2d9"/></linearGradient>
+  <linearGradient id="pouch" x2="0" y2="1"><stop stop-color="#ffc876"/><stop offset="0.6" stop-color="#f3a654"/><stop offset="1" stop-color="#e8824d"/></linearGradient>
+  <linearGradient id="frame" x2="0" y2="1"><stop stop-color="#18afad"/><stop offset="1" stop-color="#087a8e"/></linearGradient>
+</defs>
+<!-- Noon sky, high sun, and a few high coastal clouds. -->
+<rect width="1200" height="900" fill="url(#sky)"/>
+<circle cx="1036" cy="123" r="100" fill="#fff5bd" opacity=".38"/>
+<circle cx="1036" cy="123" r="69" fill="#fff8d1" opacity=".55"/>
+<circle cx="1036" cy="123" r="49" fill="#fffdf0"/>
+<g fill="#fffef2" opacity=".83">
+ <path d="M83 149q23-26 54-13 13-31 52-27 40 4 51 38 30-4 44 19 7 13 2 23H65q-9-23 18-40Z"/>
+ <path d="M808 228q16-17 36-10 17-27 46-19 19 5 27 23 22-4 32 17H792q0-8 16-11Z"/>
+ <path d="M1150 289q17-12 32-3 18-9 18-7v32h-75q1-15 25-22Z"/>
+</g>
+<g fill="none" stroke="#fffef5" stroke-width="4" stroke-linecap="round" opacity=".72">
+ <path d="M920 107l-23-4M936 65l-17-20M1022 24l-3-17M1101 48l16-21M1146 123l24-3M1110 201l16 17M956 197l-16 16"/>
+</g>
+<!-- Distant headland and sparkling water. -->
+<path d="M0 455q93-12 174 10 71-21 147-5 61-27 134-3 84-34 159-16 112-31 179 7 71-22 148-1 98-12 259 5v223H0Z" fill="#98cebb" opacity=".6"/>
+<path d="M0 464q65 10 120 1 39-10 80-6 52-24 114-16 43 3 77 24 55-3 87 7 81-16 125-2 37-11 96-10 55-12 103 1 92-8 171 6 106-15 227-4v201H0Z" fill="url(#sea)"/>
+<path d="M0 474q131 0 258 1 96 2 190-2 128 3 254 0 134 4 257-1 142 5 241-1" fill="none" stroke="#eaf8da" stroke-width="5" opacity=".75"/>
+<g fill="none" stroke="#e5f5dc" stroke-linecap="round" opacity=".75">
+ <path stroke-width="4" d="M34 507h76m42 13h111m12-20h46m94 19h82m94-14h92m94 21h108m58-21h73m73 25h106m54-21h66"/>
+ <path stroke-width="3" d="M10 547h62m48 10h92m82-11h87m48 8h112m27-18h79m40 23h93m54-15h89m45 11h86m38-20h112"/>
+ <path stroke-width="2" d="M70 588h94m74-10h53m78 13h107m39-15h83m57 13h121m63-12h70m90 12h122m42-12h59"/>
+</g>
+<path d="M80 463q46-34 100-19 53-38 108-15 37 6 81 32Z" fill="#6eaeaa" opacity=".65"/>
+<path d="M1033 466q53-28 91-19 35-24 76-22v41Z" fill="#68aba9" opacity=".7"/>
+<g stroke="#255e70" stroke-width="3" fill="none" stroke-linecap="round">
+ <path d="M104 372q11-10 23 0 12-9 23-3M175 391q8-8 17 0 11-8 22-3M880 351q9-8 19 0 8-6 17-3"/>
+</g>
+<!-- A distant sailboat. -->
+<path d="M1102 532l52 2-10 13h-31Z" fill="#fcf2d9"/>
+<path d="M1124 458v77" stroke="#325c69" stroke-width="3"/>
+<path d="M1121 466l-2 59-34-3Z" fill="#fff9e8"/>
+<path d="M1128 472l26 52h-26Z" fill="#f9d78e"/>
+<!-- Promenade balustrade and rail, set behind the rider. -->
+<path d="M0 588H1200v16H0Z" fill="#fdf0cb"/>
+<path d="M0 603H1200v7H0Z" fill="#a5a59a"/>
+<g fill="#f8e6bd" stroke="#d5ba90" stroke-width="2">
+ <path d="M27 608h19l-3 55H29Z M126 608h19l-3 55h-14Z M225 608h19l-3 55h-14Z M324 608h19l-3 55h-14Z M423 608h19l-3 55h-14Z M522 608h19l-3 55h-14Z M621 608h19l-3 55h-14Z M720 608h19l-3 55h-14Z M819 608h19l-3 55h-14Z M918 608h19l-3 55h-14Z M1017 608h19l-3 55h-14Z M1116 608h19l-3 55h-14Z"/>
+</g>
+<path d="M0 651H1200v14H0Z" fill="#e2bd8a"/>
+<path d="M0 665H1200v235H0Z" fill="url(#walk)"/>
+<path d="M0 665H1200v6H0Z" fill="#fff6d8"/>
+<g fill="none" stroke="#cc9768" stroke-width="3" opacity=".42">
+ <path d="M0 772q312-12 600 3 308-12 600-3M0 849q270-12 613 2 350-13 587-1M126 671l-38 100m253-101-16 104m262-103 9 105m289-105 20 104m191-102 42 101M200 774l-31 126m265-124-6 124m338-123 8 123m273-125 34 125"/>
+</g>
+<path d="M314 821q245 15 455-2 132-13 228 11-193 30-410 23-166 2-309-15Z" fill="#986c5b" opacity=".15"/>
+<!-- Bicycle tires: navy rubber, pale sidewalls and precise spoke assemblies. -->
+<g fill="none">
+ <circle cx="390" cy="674" r="139" stroke="#25394d" stroke-width="19"/>
+ <circle cx="850" cy="674" r="139" stroke="#25394d" stroke-width="19"/>
+ <circle cx="390" cy="674" r="132" stroke="#f5e4b9" stroke-width="5"/>
+ <circle cx="850" cy="674" r="132" stroke="#f5e4b9" stroke-width="5"/>
+ <circle cx="390" cy="674" r="119" stroke="#7baeb1" stroke-width="5"/>
+ <circle cx="850" cy="674" r="119" stroke="#7baeb1" stroke-width="5"/>
+</g>
+<g stroke="#a6b7b2" stroke-width="2" opacity=".88">
+ <path d="M390 674V555 M390 674V793 M390 674H271 M390 674H509 M390 674l-84-84 M390 674l84 84 M390 674l84-84 M390 674l-84 84 M390 674l-46-110 M390 674l46 110 M390 674l110-46 M390 674l-110 46 M390 674l46-110 M390 674l-46 110 M390 674l110 46 M390 674l-110-46"/>
+ <path d="M850 674V555 M850 674V793 M850 674H731 M850 674H969 M850 674l-84-84 M850 674l84 84 M850 674l84-84 M850 674l-84 84 M850 674l-46-110 M850 674l46 110 M850 674l110-46 M850 674l-110 46 M850 674l46-110 M850 674l-46 110 M850 674l110 46 M850 674l-110-46"/>
+</g>
+<g fill="#f9e8bd" stroke="#304c5a" stroke-width="5"><circle cx="390" cy="674" r="17"/><circle cx="850" cy="674" r="17"/></g>
+<g fill="none" stroke="#4a5b5c" stroke-width="3"><circle cx="390" cy="674" r="9"/><circle cx="850" cy="674" r="9"/></g>
+<!-- Rear sprocket and the chain form one continuous drive train. -->
+<path d="M390 650 615 659M390 698l225 37" fill="none" stroke="#dce0d0" stroke-width="7" stroke-linecap="round"/>
+<path d="M390 650 615 659M390 698l225 37" fill="none" stroke="#526569" stroke-width="2" stroke-dasharray="3 5"/>
+<circle cx="390" cy="674" r="29" fill="none" stroke="#48636b" stroke-width="8"/>
+<circle cx="615" cy="698" r="38" fill="#f7e6bf" stroke="#384f5d" stroke-width="8"/>
+<circle cx="615" cy="698" r="28" fill="none" stroke="#e6a453" stroke-width="6" stroke-dasharray="3 6"/>
+<!-- Welded diamond frame, seat stays, steering tube and fork. -->
+<g fill="none" stroke="#245264" stroke-width="19" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M390 674 553 513 615 698 390 674M553 513 767 516 795 586 615 698M795 586 850 674"/>
+</g>
+<g fill="none" stroke="url(#frame)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M390 674 553 513 615 698 390 674M553 513 767 516 795 586 615 698M795 586 850 674"/>
+</g>
+<g fill="none" stroke="#85ded2" stroke-width="3" stroke-linecap="round" opacity=".9">
+ <path d="M404 661 550 518 610 687M566 511h189M777 530l12 44M807 605l36 56"/>
+</g>
+<circle cx="615" cy="698" r="9" fill="#304b59" stroke="#e5d2a5" stroke-width="4"/>
+<path d="M553 514l-13-50" fill="none" stroke="#395869" stroke-width="12" stroke-linecap="round"/>
+<path d="M508 473q34-16 82-5 13 3 9 17-13 7-37 7h-50q-15-2-14-11 0-5 10-8Z" fill="#34475a"/>
+<path d="M506 476q36-12 78-3" fill="none" stroke="#73808a" stroke-width="4" stroke-linecap="round"/>
+<path d="M767 513l-12-45q-4-17 11-20" fill="none" stroke="#395869" stroke-width="12" stroke-linecap="round"/>
+<path d="M764 450q42-13 64 2 12 6 15 19" fill="none" stroke="#2d4658" stroke-width="11" stroke-linecap="round"/>
+<path d="M808 448q17 1 22 9" fill="none" stroke="#bd8160" stroke-width="13" stroke-linecap="round"/>
+<path d="M781 591q44 55 63 82" fill="none" stroke="#9ee3d7" stroke-width="4" stroke-linecap="round"/>
+<path d="M793 554q25 5 33 30" fill="none" stroke="#334958" stroke-width="6"/>
+<path d="M370 535q20-7 39 1" fill="none" stroke="#334958" stroke-width="8" stroke-linecap="round"/>
+<path d="M826 538q24-7 44 4" fill="none" stroke="#334958" stroke-width="8" stroke-linecap="round"/>
+<!-- Deep-set knee and trailing leg, behind the plumage. -->
+<path d="M537 464q-36 6-41 35-1 24 22 31l-14 41q-8 22 5 37l38 82 21-11-31-92 35-65q9-18-4-36Z" fill="#e9a754" stroke="#965942" stroke-width="5" stroke-linejoin="round"/>
+<path d="M521 568q-2 23 24 67l16 42" fill="none" stroke="#ffcf77" stroke-width="8" stroke-linecap="round"/>
+<!-- Flight feathers and the whole silhouette of the cyclist. -->
+<path d="M472 431q-57 25-84 62 30-11 49-9-22 20-37 40 44-13 79-38Z" fill="#dce8df" stroke="#869d9e" stroke-width="4" stroke-linejoin="round"/>
+<path d="M393 493l62-30m-46 50 58-35" stroke="#a8bbba" stroke-width="3"/>
+<path d="M505 341q-58 12-76 77-12 55 30 96 43 41 112 19 71-24 95-81 18-48-17-88-32-34-84-30Z" fill="url(#feather)" stroke="#899b9a" stroke-width="5"/>
+<path d="M473 382q-28 52-1 93 23 39 67 43" fill="none" stroke="#fffdf0" stroke-width="8" stroke-linecap="round"/>
+<!-- Crescent-shaped folding wing, scalloped primary feathers. -->
+<path d="M522 373q46-20 102 7 19 12 19 35-2 61-77 84-37 10-61-12 29 4 53-14-28 8-50-1 28-6 45-24-37 10-58-8 42-17 56-41-31 11-54 5 13-22 25-31Z" fill="#bed5ce" stroke="#829da5" stroke-width="4" stroke-linejoin="round"/>
+<path d="M515 415q59-15 102 5m-100 29q57-10 97-2m-89 29q34-8 66-7" fill="none" stroke="#e7eee2" stroke-width="5" stroke-linecap="round"/>
+<path d="M477 378q-28-55-3-97 18-31 4-54-13-25-3-49 12-33 43-36 37-4 60 18 27 28 8 62-15 27-47 27 4 20 27 35 36 24 24 57-12 27-35 46-33 25-78-9Z" fill="url(#feather)" stroke="#8d9e9a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M487 251q-9 37 22 57 45 33 32 64" fill="none" stroke="#fffefa" stroke-width="10" stroke-linecap="round" opacity=".9"/>
+<!-- Crest, face, eye, and an unmistakably long bill with a pendant pouch. -->
+<path d="M494 156q-18-14-17-31 16 11 27 10-9-18-1-30 13 19 26 29 1-15 11-22 0 25 10 43Z" fill="#fffdf0" stroke="#8d9e9a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M559 226q23-6 40 17 7 7 16 10l187 16q17 1 19 15-3 16-32 18-38 4-59 27-48 54-103 36-51-18-58-71Z" fill="url(#pouch)" stroke="#b76b47" stroke-width="5" stroke-linejoin="round"/>
+<path d="M603 270q23 54 72 67 48 12 102-42" fill="none" stroke="#ffd28a" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+<path d="M568 233q16-14 33-11l220 26q25 4 32 12-4 16-28 18l-29-3-188-23q-29-3-40-19Z" fill="#f9cb64" stroke="#a85e3d" stroke-width="4" stroke-linejoin="round"/>
+<path d="M612 231l212 28" stroke="#fff1ae" stroke-width="5" stroke-linecap="round"/>
+<path d="M826 250q16 2 27 10-4 16-27 18l-19-2q17-11 19-26Z" fill="#cc7d4c"/>
+<path d="M548 206q21-12 34 3" fill="none" stroke="#b1b7a2" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="564" cy="211" rx="8" ry="10" fill="#294358"/>
+<circle cx="567" cy="207" r="3" fill="#fffef0"/>
+<path d="M552 245q15 5 27-1" fill="none" stroke="#d9d3ad" stroke-width="3" stroke-linecap="round"/>
+<!-- Front thigh and bent knee extend naturally to the higher pedal. -->
+<path d="M580 485q29-10 43 8l49 67q10 13 4 28l-7 63-21 2-6-65-58-38q-23-8-26-30-1-22 22-35Z" fill="#f1b665" stroke="#9d6347" stroke-width="5" stroke-linejoin="round"/>
+<path d="M606 513l50 61q8 10 4 27l-3 40" fill="none" stroke="#ffd47e" stroke-width="8" stroke-linecap="round"/>
+<!-- Crank arms, axles and horizontal pedals. -->
+<path d="M615 698l49-27M615 698l-51 27" stroke="#354d5c" stroke-width="12" stroke-linecap="round"/>
+<circle cx="615" cy="698" r="10" fill="#e7d5a4" stroke="#354d5c" stroke-width="4"/>
+<circle cx="664" cy="671" r="8" fill="#d6d7bd" stroke="#354d5c" stroke-width="3"/>
+<circle cx="564" cy="725" r="8" fill="#d6d7bd" stroke="#354d5c" stroke-width="3"/>
+<path d="M649 679h62m-164 54h64" stroke="#273e51" stroke-width="11" stroke-linecap="round"/>
+<path d="M649 677h62m-164 54h64" stroke="#f2cb80" stroke-width="3" stroke-linecap="round"/>
+<!-- Two distinctly webbed feet resting on their respective pedals. -->
+<path d="M649 643q7-8 18 0l9 17q8 4 24 3 17-1 20 8-1 5-14 5l-7-3q-8 8-19 2-11 9-20 1l-16-10q-6-8 5-23Z" fill="#edab55" stroke="#9a5944" stroke-width="4" stroke-linejoin="round"/>
+<path d="M676 662q8 6 20 3m-31 4q7 7 19 4" fill="none" stroke="#c77a48" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M551 685q8-9 18-1l9 24q7 4 19 3 13 0 18 7-2 8-15 7l-7-3q-8 9-18 2-9 8-18 0l-14-13q-5-11 8-26Z" fill="#ecaa56" stroke="#985a44" stroke-width="4" stroke-linejoin="round"/>
+<path d="M578 711q8 6 19 3m-29 5q8 6 18 3" fill="none" stroke="#c57949" stroke-width="2.5" stroke-linecap="round"/>
+<!-- A few crisp midday highlights and seaside details. -->
+<g fill="#fff8dc" opacity=".85"><circle cx="1059" cy="510" r="3"/><circle cx="1017" cy="531" r="2"/><circle cx="1169" cy="572" r="2"/><circle cx="95" cy="563" r="2"/></g>
+<path d="M1028 837q24-12 53-6m-947-15q19-9 40-7" fill="none" stroke="#fff1c9" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+</svg>

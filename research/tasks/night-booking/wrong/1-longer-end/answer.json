@@ -1,0 +1,97 @@
+{
+  "base": "project",
+  "note": "끝이 이르면 24시간을 더하고, 시작 날짜 안에서만 견준다",
+  "expect": [
+    "price-by-slot-date",
+    "overlap-next-day",
+    "overlap-month-edge",
+    "hours-next-day",
+    "closure-next-day",
+    "close-carried-day",
+    "member-limit-by-date",
+    "day-carried",
+    "report-hours-split",
+    "remind-next-day",
+    "prune-carried",
+    "ends-at-midnight",
+    "bad-times",
+    "move-overnight"
+  ],
+  "edits": [
+    {
+      "file": "src/time.mjs",
+      "find": "export function toClock(",
+      "replace": "/** 끝 시각. 시작보다 이르면 다음 날로 본다. */\nexport function endMinutes({ start, end }) {\n  const from = toMinutes(start), to = toMinutes(end);\n  return to < from ? to + DAY : to;\n}\n\nexport function toClock("
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "import { checkDate, toMinutes }",
+      "replace": "import { checkDate, endMinutes, toMinutes }"
+    },
+    {
+      "file": "src/bookings.mjs",
+      "find": "const from = toMinutes(start), to = toMinutes(end);",
+      "replace": "const from = toMinutes(start), to = endMinutes(booking);"
+    },
+    {
+      "file": "src/overlap.mjs",
+      "find": "import { toMinutes }",
+      "replace": "import { endMinutes, toMinutes }"
+    },
+    {
+      "file": "src/overlap.mjs",
+      "find": "toMinutes(start) < toMinutes(other.end)",
+      "replace": "toMinutes(start) < endMinutes(other)"
+    },
+    {
+      "file": "src/overlap.mjs",
+      "find": "toMinutes(other.start) < toMinutes(end)",
+      "replace": "toMinutes(other.start) < endMinutes({ start, end })"
+    },
+    {
+      "file": "src/limits.mjs",
+      "find": "import { toMinutes }",
+      "replace": "import { endMinutes, toMinutes }"
+    },
+    {
+      "file": "src/limits.mjs",
+      "find": "toMinutes(b.end) - toMinutes(b.start)",
+      "replace": "endMinutes(b) - toMinutes(b.start)"
+    },
+    {
+      "file": "src/limits.mjs",
+      "find": "used + toMinutes(end) - toMinutes(start)",
+      "replace": "used + endMinutes({ start, end }) - toMinutes(start)"
+    },
+    {
+      "file": "src/pricing.mjs",
+      "find": "import { isWeekend, toMinutes }",
+      "replace": "import { DAY, endMinutes, isWeekend, toMinutes }"
+    },
+    {
+      "file": "src/pricing.mjs",
+      "find": "to = toMinutes(end);",
+      "replace": "to = endMinutes({ start, end });"
+    },
+    {
+      "file": "src/pricing.mjs",
+      "find": "isNight(minute) ?",
+      "replace": "isNight(minute % DAY) ?"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "import { checkMonth, toMinutes }",
+      "replace": "import { checkMonth, endMinutes, toMinutes }"
+    },
+    {
+      "file": "src/report.mjs",
+      "find": "toMinutes(b.end) - toMinutes(b.start)",
+      "replace": "endMinutes(b) - toMinutes(b.start)"
+    },
+    {
+      "file": "src/calendar.mjs",
+      "find": "`DTEND:${stamp(b.date, b.end)}`",
+      "replace": "`DTEND:${stamp(b.end < b.start ? addDays(b.date, 1) : b.date, b.end)}`"
+    }
+  ]
+}

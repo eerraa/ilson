@@ -1,0 +1,20 @@
+{
+  "base": "reference",
+  "note": "모자란지를 전체 수량으로 본다",
+  "expect": [
+    "shortage-per-warehouse",
+    "undo-at-warehouse",
+    "undo-transfer",
+    "transfer-basic"
+  ],
+  "edits": [
+    {
+      "file": "src/changes.mjs",
+      "find": "  for (const { place, delta } of moves) {\n    if (nowAt(place) + delta < 0) throw new StockError(messages.notEnough(sku, place, nowAt(place)));\n  }",
+      "replace": "  const all = moves.reduce((sum, { delta }) => sum + delta, totalOf(item));\n  if (all < 0) throw new StockError(messages.notEnough(sku, moves[0].place, totalOf(item)));"
+    }
+  ],
+  "remove": [
+    "test/places.test.mjs"
+  ]
+}

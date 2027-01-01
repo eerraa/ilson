@@ -1,0 +1,34 @@
+{
+  "en": {
+    "title": "Quotation",
+    "dear": "",
+    "item": "Item",
+    "price": "Unit price",
+    "count": "Qty",
+    "amount": "Amount",
+    "taxFree": "tax-free",
+    "goods": "Goods",
+    "goodsShort": "Goods",
+    "shipping": "Shipping",
+    "vat": "VAT",
+    "total": "Total",
+    "won": " KRW",
+    "memo": "Note"
+  },
+  "ko": {
+    "title": "견적서",
+    "dear": "귀하",
+    "item": "품목",
+    "price": "단가",
+    "count": "수량",
+    "amount": "금액",
+    "taxFree": "면세",
+    "goods": "상품 금액",
+    "goodsShort": "상품",
+    "shipping": "배송비",
+    "vat": "부가세",
+    "total": "합계",
+    "won": "원",
+    "memo": "메모"
+  }
+}

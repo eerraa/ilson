@@ -1,0 +1,28 @@
+{
+  "base": "reference",
+  "note": "고객용 견적서만 고치고 CSV와 한 줄 요약에는 할인을 적지 않는다",
+  "expect": [
+    "csv-line",
+    "short-line"
+  ],
+  "edits": [],
+  "restore": [
+    "src/csv.mjs",
+    "src/short.mjs"
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ],
+  "remove": [
+    "test/discount.test.mjs"
+  ]
+}

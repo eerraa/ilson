@@ -1,0 +1,30 @@
+{
+  "base": "reference",
+  "note": "할인은 맞지만 버전, 바뀐 점, 예시 견적을 빠뜨린다",
+  "expect": [
+    "version-bumped",
+    "changelog",
+    "sample-added"
+  ],
+  "edits": [],
+  "restore": [
+    "package.json",
+    "CHANGELOG.md"
+  ],
+  "remove": [
+    "test/discount.test.mjs",
+    "samples/discount.json"
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ]
+}

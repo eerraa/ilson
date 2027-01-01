@@ -1,0 +1,9 @@
+{
+  "name": "practice-rooms",
+  "version": "2.3.0",
+  "private": true,
+  "type": "module",
+  "bin": { "rooms": "bin/rooms.mjs" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=22" }
+}

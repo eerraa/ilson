@@ -1,0 +1,20 @@
+{
+  "note": "찾을 말이 숫자뿐이면 숫자만 남긴 번호와도 견준다. 대소문자는 이미 되므로 두었다",
+  "edits": [
+    {
+      "file": "src/search.mjs",
+      "find": "import { ContactError } from \"./errors.mjs\";\n",
+      "replace": "import { ContactError } from \"./errors.mjs\";\nimport { digits } from \"./phone.mjs\";\n"
+    },
+    {
+      "file": "src/search.mjs",
+      "find": "  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones].some((text) => plain(text).includes(word)));",
+      "replace": "  // 숫자만 쳤으면 하이픈을 뺀 번호와도 견준다.\n  const number = /^\\d+$/.test(word);\n  return all().filter(({ name, company, memo, phones }) =>\n    [name, company, memo, ...phones, ...(number ? phones.map(digits) : [])].some((text) => plain(text).includes(word)));"
+    },
+    {
+      "file": "docs/commands.md",
+      "find": "연락처를 이름 순서로 보여 줍니다. |\n| `same`",
+      "replace": "연락처를 이름 순서로 보여 줍니다. 전화번호는 하이픈 없이 쳐도 됩니다. |\n| `same`"
+    }
+  ]
+}

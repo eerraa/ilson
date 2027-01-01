@@ -1,0 +1,14 @@
+{
+  "base": "reference",
+  "note": "옛 형식만 가려내고 더 새로운 형식은 그냥 읽는다",
+  "expect": [
+    "newer-ledger"
+  ],
+  "edits": [
+    {
+      "file": "src/snapshot.mjs",
+      "find": "  if (snapshot.format !== FORMAT) throw new StockError(messages.newerFormat);\n",
+      "replace": ""
+    }
+  ]
+}

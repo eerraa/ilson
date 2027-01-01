@@ -1,0 +1,17 @@
+{
+  "base": "reference",
+  "note": "요금을 시작 날짜의 요금표로만 계산한다",
+  "expect": [
+    "price-by-slot-date"
+  ],
+  "edits": [
+    {
+      "file": "src/pricing.mjs",
+      "find": "isWeekend(date)",
+      "replace": "isWeekend(booking.date)"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

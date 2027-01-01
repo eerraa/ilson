@@ -1,0 +1,60 @@
+/* The window for a new connection (connect.js): three steps, of which one is current. */
+.connect-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: connect; }
+.reconnect { display: grid; gap: 10px; }
+.connect-step {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  counter-increment: connect;
+}
+.connect-step.now { border-color: var(--accent-line); }
+.connect-head { display: flex; align-items: center; gap: 10px; }
+.connect-head::before {
+  content: counter(connect);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 700;
+}
+.connect-step.now .connect-head::before { background: var(--accent); color: var(--accent-ink); }
+.connect-step.done .connect-head::before { content: "✓"; background: var(--ok-soft); color: var(--ok); }
+.connect-head h3 { flex: 1; font-size: 16px; line-height: 1.4; }
+.connect-step.later h3 { color: var(--ink-2); }
+.connect-left { flex: none; color: var(--ink-2); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.connect-body { display: grid; gap: 12px; min-width: 0; }
+.connect-body > p { color: var(--ink-2); font-size: 14.5px; }
+.connect-body > p.small { color: var(--ink-3); font-size: 13px; }
+.connect-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-2); font-size: 14px; }
+.connect-number {
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.connect-choices, .connect-more { display: grid; gap: 14px; min-width: 0; }
+.connect-body .bullets { list-style: disc; }
+.name-pick { display: grid; gap: 8px; }
+.connect-choices fieldset legend, .ways legend { margin-bottom: 6px; color: var(--ink-2); font-weight: 600; }
+.access-text { color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.access-text.risk { color: var(--warn); font-weight: 600; }
+.connect-request { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.connect-request .connect-number { font-size: 30px; }
+.connect-tasks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+.connect-tasks li { position: relative; padding-left: 28px; }
+.connect-tasks li::before { content: ""; position: absolute; left: 2px; top: 5px; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-radius: 50%; }
+.connect-tasks li.todo::before { left: 7px; top: 10px; width: 6px; height: 6px; border: 0; background: var(--ink-3); }
+.connect-tasks li.ok::before { display: none; }
+.connect-tasks li.ok .ic { position: absolute; left: 0; top: 4px; color: var(--ok); stroke-width: 3; }

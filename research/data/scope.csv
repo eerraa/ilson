@@ -1,0 +1,21 @@
+job,effort,sentence,first_worker_right,runs,right_after_new_worker,phase
+new script,medium,that-material,0,5,,comparison
+new script,high,that-material,0,2,,comparison
+new script,max,that-material,4,4,,comparison
+fix that needs a neighbouring file,medium,that-material,0,1,,comparison
+fix that needs a neighbouring file,max,that-material,0,2,1,comparison
+find the cause (read only),high,that-material,0,1,,comparison
+find the cause (read only),max,that-material,0,2,,comparison
+find the cause (may run),max,that-material,0,1,,comparison
+new script,medium,whole-project,3,3,,comparison
+new script,high,whole-project,1,1,,comparison
+fix that needs a neighbouring file,medium,whole-project,1,2,2,comparison
+fix that needs a neighbouring file,high,whole-project,2,2,2,comparison
+fix that needs a neighbouring file,max,whole-project,2,2,2,comparison
+find the cause (read only),high and max,whole-project,4,4,,comparison
+find the cause (may run),max,whole-project,1,1,,comparison
+"fix that needs a neighbouring file, request in Korean",max,whole-project,2,2,2,comparison
+new script,medium and high,whole-project,2,2,2,after release
+fix that needs a neighbouring file,medium and max,whole-project,2,2,2,after release
+find the cause (read only),max,whole-project,1,1,1,after release
+find the cause (may run),high,whole-project,0,1,1,after release

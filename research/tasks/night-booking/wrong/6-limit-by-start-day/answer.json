@@ -1,0 +1,22 @@
+{
+  "base": "reference",
+  "note": "회원 한도를 예약 전체 길이로 시작 날짜에서만 센다",
+  "expect": [
+    "member-limit-by-date"
+  ],
+  "edits": [
+    {
+      "file": "src/limits.mjs",
+      "find": "  return pieces(booking).some(({ date, from, to }) => {\n    const used = usesOn(date)\n      .filter((use) => use.booking.member === booking.member && use.booking.id !== booking.id)\n      .reduce((sum, use) => sum + use.to - use.from, 0);\n    return used + to - from > memberDayMinutes;\n  });",
+      "replace": "  const used = usesOn(booking.date)\n    .filter((use) => use.booking.member === booking.member && use.booking.id !== booking.id && use.booking.date === booking.date)\n    .reduce((sum, use) => sum + lengthOf(use.booking), 0);\n  return used + lengthOf(booking) > memberDayMinutes;"
+    },
+    {
+      "file": "src/limits.mjs",
+      "find": "import { pieces }",
+      "replace": "import { lengthOf }"
+    }
+  ],
+  "remove": [
+    "test/overnight.test.mjs"
+  ]
+}

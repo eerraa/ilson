@@ -1,0 +1,5 @@
+Before you change a project, read its AGENTS.md (top folder and the folders you touch) and follow it.
+
+The request is met when all of it works, not when a first version runs. Read the whole of the files it names; when a read comes back shortened, read the rest. If the work is large, divide it yourself and finish one part before the next. A part is finished when you have used it the way the files describe and compared what came out with what they say, or with an answer you know from elsewhere. A stub, a simplified case or a name that only exists is not finished.
+
+You are not short of time, and you may report before everything is done: you will be called again and go on where you stopped. So do not make the work smaller to fit it into one report. Begin your report with the line OPEN if any part is missing, simplified or never tried, and name those parts. Begin it with COMPLETE only if there is none.

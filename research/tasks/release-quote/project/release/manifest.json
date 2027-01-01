@@ -1,0 +1,18 @@
+{
+  "version": "1.4.2",
+  "files": {
+    "locales.json": "a7f787145b48b11d26eca6ecfbac0faab0946b2425c06536145a65f762852eee",
+    "quote.mjs": "84c82d209aa10170dffd3b7abf0a4d241dbd1dac1d0eee0ee194b8d86f530dce",
+    "samples/basic.en.txt": "02ceb5b66997005ff669248913d080cd4ca8d9191264b0e77020611b07ba0dda",
+    "samples/basic.ko.csv": "45132f7dd6418dbe65338897bcf0b20c60a9c9741a17d3faa5491411d66addb1",
+    "samples/basic.ko.html": "4566262b043161d3256fe05a72d56e659ec1629e240dc9ee47a8374bd6a22735",
+    "samples/basic.ko.short.txt": "8fdd919a17951110105da170064a486563846391ac2fea9947561a4eac55765b",
+    "samples/basic.ko.txt": "a6d836b9f80090a9b8b2297f1d30f685865788b838fb29bc350e5a718d5ea847",
+    "samples/mixed.en.txt": "0603d6a6aa78ec93f4170be356db85692f176b1bc5ddb94c72756f0765019c0f",
+    "samples/mixed.ko.csv": "2a9e2a3d40cefdcef2872c2914733ebe938ebb8014c2eeb879ee10e11e23f116",
+    "samples/mixed.ko.html": "a86b87a117d8e3f41576e7f56f87b1fcf4f901489548e154e5ede2e167a94257",
+    "samples/mixed.ko.short.txt": "6a8e69f36d4b0247c6d9f3ad4dfc15541d7542cd7e18f9c68f3ea29f46c9c3f8",
+    "samples/mixed.ko.txt": "85447faae550f8b94008ba54aa777482d7544cb5a6e8511f1632b8da84cdba7e",
+    "templates.json": "5bc598b2512d12cd18e8022b122c5a23a109cd0b747cbec74035eaec6aeab605"
+  }
+}

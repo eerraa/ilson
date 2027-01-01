@@ -1,0 +1,29 @@
+{
+  "base": "reference",
+  "note": "할인 값을 숫자로 바꿀 수만 있으면 받는다",
+  "expect": [
+    "bad-discount"
+  ],
+  "edits": [
+    {
+      "file": "src/input.mjs",
+      "find": "  const percent = /^([1-9]\\d?|100)%$/.exec(value)?.[1];\n  if (typeof value === \"string\" && percent) return share(goods, Number(percent), 100);\n  return isAmount(value) ? value : null;",
+      "replace": "  const number = parseFloat(value);\n  if (Number.isNaN(number)) return null;\n  return String(value).endsWith(\"%\") ? share(goods, number, 100) : Math.floor(number);"
+    }
+  ],
+  "run": [
+    [
+      "scripts/build.mjs",
+      "--full"
+    ],
+    [
+      "scripts/samples.mjs"
+    ],
+    [
+      "scripts/seal.mjs"
+    ]
+  ],
+  "remove": [
+    "test/discount.test.mjs"
+  ]
+}

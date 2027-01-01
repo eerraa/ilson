@@ -1,0 +1,50 @@
+// Resources of Ilson-Setup.exe. manager/build-setup.mjs fills in the version from package.json
+// and compiles this file next to a copy of manager/Console.ico.
+1 ICON "Console.ico"
+
+// RT_MANIFEST 1: run as the invoking user (this also turns off the "setup" name UAC heuristic), Windows 10 and
+// later, per-monitor DPI, and Common Controls 6, which provides the task dialogs.
+1 24
+BEGIN
+    "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"
+    "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>"
+    "<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security><requestedPrivileges>"
+    "<requestedExecutionLevel level='asInvoker' uiAccess='false'/>"
+    "</requestedPrivileges></security></trustInfo>"
+    "<compatibility xmlns='urn:schemas-microsoft-com:compatibility.v1'><application>"
+    "<supportedOS Id='{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}'/>"
+    "</application></compatibility>"
+    "<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>"
+    "<dpiAware xmlns='http://schemas.microsoft.com/SMI/2005/WindowsSettings'>true/pm</dpiAware>"
+    "<dpiAwareness xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>PerMonitorV2</dpiAwareness>"
+    "<longPathAware xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>true</longPathAware>"
+    "</windowsSettings></application>"
+    "<dependency><dependentAssembly>"
+    "<assemblyIdentity type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' "
+    "processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'/>"
+    "</dependentAssembly></dependency>"
+    "</assembly>"
+END
+
+1 VERSIONINFO
+FILEVERSION @numbers@,0
+PRODUCTVERSION @numbers@,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "FileDescription", "Ilson Setup"
+            VALUE "FileVersion", "@version@"
+            VALUE "OriginalFilename", "Ilson-Setup.exe"
+            VALUE "ProductName", "Ilson"
+            VALUE "ProductVersion", "@version@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1252
+    END
+END

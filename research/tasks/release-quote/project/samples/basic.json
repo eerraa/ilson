@@ -1,0 +1,8 @@
+{
+  "number": "S-001",
+  "customer": "가온상사",
+  "items": [
+    { "name": "책상", "price": 120000, "count": 2 },
+    { "name": "의자", "price": 45000, "count": 4 }
+  ]
+}
